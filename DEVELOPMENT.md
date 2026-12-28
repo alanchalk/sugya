@@ -165,6 +165,16 @@ On a Mac the suite also links every example for the other architecture. Set
 suite also runs on ARM64 Linux, for example in a container, and on Windows from
 Git Bash with `cl` and `ml64` on the `PATH`.
 
+GitHub Actions can run the suite on every platform, but only when started by
+hand. Use **Run workflow** on the Actions page, or:
+
+```sh
+gh workflow run test.yml --ref <branch> -f platform=windows
+```
+
+The platform is `all`, `linux`, `macos` or `windows`. GitHub offers this once
+the workflow is on the default branch.
+
 The optimized suite is important because `peephole()` rewrites assembly
 text. A feature may compile correctly in default mode but fail after
 optimization.

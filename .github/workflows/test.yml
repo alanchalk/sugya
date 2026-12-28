@@ -1,18 +1,25 @@
 name: Test
 
+# Runs only when started by hand, for the platform that needs checking.
 on:
-  push:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to test
+        type: choice
+        options: [all, linux, macos, windows]
+        default: all
 
 permissions:
   contents: read
 
 jobs:
   unix:
+    if: inputs.platform != 'windows'
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+        os: ${{ fromJSON(inputs.platform == 'linux' && '["ubuntu-latest","ubuntu-24.04-arm"]' || inputs.platform == 'macos' && '["macos-latest","macos-15-intel"]' || '["ubuntu-latest","ubuntu-24.04-arm","macos-latest","macos-15-intel"]') }}
         opt: ["", "-O"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -26,6 +33,7 @@ jobs:
         run: ./sugya run examples/hello.sugya $OPT
 
   windows:
+    if: inputs.platform == 'all' || inputs.platform == 'windows'
     strategy:
       fail-fast: false
       matrix:
