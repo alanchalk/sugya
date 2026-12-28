@@ -440,7 +440,26 @@ The current implementation does not yet support:
 
 ## 9. Use the launcher
 
-The `sugya` launcher has three modes.
+```sh
+./sugya help
+```
+
+| Command | Purpose |
+|---|---|
+| `run file.sugya` | compile and run; `./sugya file.sugya` is a shortcut |
+| `build file.sugya` | create a native executable |
+| `asm file.sugya` | print the generated assembly |
+| `check file.sugya...` | report errors in one or more files without running them |
+| `new file.sugya` | create a starter program |
+| `help`, `version` | show help or the version |
+
+`sugya.cmd` on Windows currently supports only `run`, `build`, `asm` and `-O`.
+
+To use `sugya` from any directory, link it into a directory on your `PATH`:
+
+```sh
+ln -s "$PWD/sugya" ~/.local/bin/sugya
+```
 
 ### Run
 
@@ -473,11 +492,24 @@ To save it:
 Create a native executable beside the source file. For `hello.sugya`, the
 output is `hello`.
 
-The build command refuses to overwrite an existing output.
+Choose another output with `-o`. An existing output is replaced only with
+`--force`. Both options also work with `asm`.
+
+```sh
+./sugya build file.sugya -o program --force
+```
+
+### Check
+
+```sh
+./sugya check examples/*.sugya
+```
+
+The exit status is 1 if any file has an error.
 
 ### Optimized output
 
-Add `-O` to `run`, `asm`, or `build`:
+Add `-O` to `run`, `asm`, `build`, or `check`:
 
 ```sh
 ./sugya run file.sugya -O
@@ -496,6 +528,7 @@ select the other supported architecture:
 ```sh
 SUGYA_ARCH=arm64 ./sugya run file.sugya
 SUGYA_ARCH=x86_64 ./sugya run file.sugya
+./sugya run file.sugya --arch arm64
 ```
 
 The accepted target values are `arm64` and `x86_64`.
@@ -553,6 +586,12 @@ Run the optimized suite:
 OPT=-O sh test.sh
 ```
 
+Test the launcher itself on macOS or Linux:
+
+```sh
+sh test-cli.sh
+```
+
 On Windows, start Git Bash from an x64 Native Tools Command Prompt and run the
 same commands. The suite then uses `cl` and `ml64`.
 
@@ -588,9 +627,10 @@ and final frees.
 |---|---|
 | `sugya.cpp` | C++ compiler and assembly emitter |
 | `runtime.c` | Allocation, reference counting, text, arrays, input, and printing |
-| `sugya` | Shell launcher for run, asm, and build |
+| `sugya` | Command-line interface for macOS and Linux |
 | `sugya.cmd` | Native Windows launcher using `cl` and `ml64` |
 | `test.sh` | Regression test suite |
+| `test-cli.sh` | Tests for the `sugya` command |
 | `examples/` | Runnable language examples |
 | `tutorials/` | Lessons and tutorial source files |
 | `vscode-sugya/` | VS Code language extension |
