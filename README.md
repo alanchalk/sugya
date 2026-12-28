@@ -513,6 +513,7 @@ It provides:
 - right-to-left editing
 - compiler diagnostics on save
 - run, build, check, and assembly commands
+- compiler selection from the status bar
 
 To try it:
 
@@ -521,8 +522,10 @@ To try it:
 3. Select the `vscode-sugya` directory.
 4. Open a `.sugya` file.
 
-The extension looks for `./sugya` in the workspace. To use another launcher,
-set:
+The extension looks for the `sugya` launcher in the workspace, beside the
+current file, and on the `PATH`. To use another one, click `Sugya` in the
+status bar or run `Sugya: Select Compiler`, then browse to it. This saves the
+setting:
 
 ```json
 {
