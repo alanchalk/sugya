@@ -55,9 +55,40 @@ type before the name it describes:
 The function returns text, `קטע` is text, and `פעמים` has no type, so it is a
 number. A function that returns text must reach a `הדר` on every path.
 
+## Text methods
+
+Text has methods, called with a dot. Each returns a new value and leaves the
+original unchanged:
+
+```text
+לשנא דארמית
+יהא שם ליהוי "  רב פפא "
+שם ליהוי שם.קצוץ()
+תא שמע(שם.מנין())
+תא שמע(שם[0])
+תא שמע(שם.קטע(3, 6))
+תא שמע(שם.החלף("רב", "מר"))
+אי שם.פותח("רב ") { תא שמע("חכם") }
+אי שם שוי "רב פפא" { תא שמע("זהו") }
+```
+
+It prints:
+
+```text
+6
+ר
+פפא
+מר פפא
+חכם
+זהו
+```
+
+Positions start at 0, and `קטע` stops before its second position. Text can be
+compared with other text. The [README](../README.md#text) lists every method.
+
 ## What text cannot do
 
-Text cannot be compared or used in arithmetic:
+Text cannot be used in arithmetic:
 
 ```text
 לשנא דארמית

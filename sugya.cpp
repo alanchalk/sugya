@@ -316,7 +316,22 @@ struct WindowsX86: X86 {
             "EXTERN sugya_length:PROC\n"
             "EXTERN sugya_get:PROC\n"
             "EXTERN sugya_set:PROC\n"
-            "EXTERN sugya_set_field:PROC\n";
+            "EXTERN sugya_set_field:PROC\n"
+            "EXTERN sugya_text_compare:PROC\n"
+            "EXTERN sugya_text_length:PROC\n"
+            "EXTERN sugya_text_at:PROC\n"
+            "EXTERN sugya_text_slice:PROC\n"
+            "EXTERN sugya_text_find:PROC\n"
+            "EXTERN sugya_text_contains:PROC\n"
+            "EXTERN sugya_text_starts:PROC\n"
+            "EXTERN sugya_text_ends:PROC\n"
+            "EXTERN sugya_text_replace:PROC\n"
+            "EXTERN sugya_text_trim:PROC\n"
+            "EXTERN sugya_text_reverse:PROC\n"
+            "EXTERN sugya_text_repeat:PROC\n"
+            "EXTERN sugya_text_number:PROC\n"
+            "EXTERN sugya_text_split:PROC\n"
+            "EXTERN sugya_text_join:PROC\n";
     }
     string footer() override { return ".data\n"; }
     string literal(string label,string bytes) override {
@@ -603,6 +618,41 @@ struct Compiler {
         target.runtime(name=="מנין"?"sugya_length":"sugya_pop");
         return name=="מנין"?integer:item;
     }
+    // The text is an owned result. The runtime consumes it and any text arguments.
+    Type textMethod(string name) {
+        struct Method { string runtime; vector<Type> args; Type returns; };
+        const Type list=arrayPrefix+textual;
+        const map<string,Method> methods={
+            {"מנין",{"length",{},integer}},
+            {"קטע",{"slice",{integer,integer},textual}},
+            {"מקום",{"find",{textual},integer}},
+            {"מכיל",{"contains",{textual},integer}},
+            {"פותח",{"starts",{textual},integer}},
+            {"מסיים",{"ends",{textual},integer}},
+            {"החלף",{"replace",{textual,textual},textual}},
+            {"קצוץ",{"trim",{},textual}},
+            {"הפוך",{"reverse",{},textual}},
+            {"כפול",{"repeat",{integer},textual}},
+            {"מספר",{"number",{},integer}},
+            {"חלק",{"split",{textual},list}},
+            {"חבר",{"join",{list},textual}}
+        };
+        if(!methods.count(name)) throw runtime_error("פעולה לא מוכרת "+textual+"."+name);
+        auto& m=methods.at(name);
+        target.push();
+        for(size_t i=0;i<m.args.size();++i) {
+            if(peek()==")" || (i && !take(","))) throw runtime_error("מספר ארגומנטים שגוי "+name);
+            Type actual=expr();
+            if(actual!=m.args[i]) throw runtime_error("סוג ארגומנט שגוי, נדרש "+m.args[i]);
+            target.push();
+        }
+        if(!take(")")) throw runtime_error("מספר ארגומנטים שגוי "+name);
+        size_t count=m.args.size()+1;
+        target.prepareCall(count);
+        while(count) target.popArgument(--count);
+        target.runtime("sugya_text_"+m.runtime);
+        return m.returns;
+    }
     // Assign to an element, or to a field of an object reached through one.
     // The container is held while the index and then the value are evaluated.
     void assignThroughIndex(size_t start,size_t equals) {
@@ -844,14 +894,15 @@ struct Compiler {
         anyCall=call;
         while(pos!=chainEnd && (peek()=="." || peek()=="[")) {
             if(take("[")) {
-                if(!isArray(type)) throw runtime_error("אין איברים לסוג "+type);
+                bool character=type==textual;
+                if(!character && !isArray(type)) throw runtime_error("אין איברים לסוג "+type);
                 // The index may replace the variable or field holding the array.
                 if(!owned) retain();
                 target.push();
                 number(expr());
                 expect("]");
                 target.joinArguments(0);
-                target.runtime("sugya_get");
+                target.runtime(character?"sugya_text_at":"sugya_get");
                 type=element(type);
                 owned=managed(type);
                 variable=call=false;
@@ -859,9 +910,9 @@ struct Compiler {
             }
             expect(".");
             string member=identifier();
-            if(isArray(type) && take("(")) {
+            if((isArray(type) || type==textual) && take("(")) {
                 if(!owned) retain();
-                type=arrayMethod(type,member);
+                type=type==textual?textMethod(member):arrayMethod(type,member);
                 owned=managed(type);
                 call=anyCall=true;
             } else if(take("(")) {
@@ -912,6 +963,20 @@ struct Compiler {
                 target.joinArguments(int(managed(type))+2*int(managed(right)));
                 target.runtime("sugya_join");
                 type=textual;
+                continue;
+            }
+            if (prec==3 && type==textual) {
+                next();
+                target.push();
+                Type right=expr(prec+1);
+                if(right!=textual) throw runtime_error("אין להשוות "+textual+" עם "+right);
+                target.joinArguments(0);
+                target.runtime("sugya_text_compare");
+                target.push();
+                target.number(0);
+                target.popOperands();
+                target.compare(op);
+                type=integer;
                 continue;
             }
             number(type);

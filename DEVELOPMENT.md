@@ -282,6 +282,11 @@ name, or `סדרא` followed by one of these. `managed()` is true for all but
 
 Variables cannot change type after declaration.
 
+Text methods are listed in the table in `textMethod()`: the runtime function,
+argument types and return type of each. To add one, add a row, a `sugya_text_`
+function that consumes its text and array arguments, and an `EXTERN` line in
+`WindowsX86::header()`. Comparisons call `sugya_text_compare`.
+
 Text expressions own one reference. A join or print consumes its inputs.
 The compiler must preserve ownership rules when changing expression behavior.
 

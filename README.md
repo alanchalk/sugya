@@ -212,6 +212,40 @@ Use `צרף` to join text and integers:
 
 The result is a new UTF-8 string.
 
+Text is a built-in class with methods. Text never changes in place: a method
+returns a new value.
+
+| Expression | Result |
+|---|---|
+| `ש[נ]` | the character at position `נ`, as text |
+| `ש.מנין()` | length in characters |
+| `ש.קטע(מ, עד)` | part from position `מ` up to, not including, `עד` |
+| `ש.מקום(חלק)` | first position of `חלק`, or -1 |
+| `ש.מכיל(חלק)` | whether `ש` contains `חלק` |
+| `ש.פותח(חלק)`, `ש.מסיים(חלק)` | whether `ש` starts or ends with `חלק` |
+| `ש.החלף(ישן, חדש)` | every `ישן` replaced by `חדש` |
+| `ש.קצוץ()` | no spaces, tabs or newlines at either end |
+| `ש.הפוך()` | characters in reverse order |
+| `ש.כפול(נ)` | `ש` repeated `נ` times |
+| `ש.מספר()` | the integer written in `ש` |
+| `ש.חלק(מפריד)` | split into a `סדרא מילתא`; `""` splits into characters |
+| `ש.חבר(סדרא)` | join a `סדרא מילתא`, with `ש` between the elements |
+
+```text
+יהא שמות ליהוי " אביי, רבא ".קצוץ().חלק(", ")
+תא שמע(" | ".חבר(שמות))
+```
+
+Compare text with `שוי`, `שאני`, `טפי`, `זוטר` and their `או שוי` forms. Order
+follows Unicode code points, so `"א" זוטר "ב"`.
+
+Positions start at 0 and count Unicode code points, so a vowel point or combining
+mark counts separately. A position outside the text, a negative repeat count, an
+empty `ישן`, or `מספר` on text that is not an integer stops the program with an
+error.
+
+See [examples/text.sugya](examples/text.sugya).
+
 ### Printing
 
 Print an integer or text expression:

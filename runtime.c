@@ -31,17 +31,22 @@ void sugya_div_error(void) {
     exit(1);
 }
 
+// Whether s holds one integer, with optional whitespace around it.
+static int parse_number(const char *s,long long *n) {
+    char *end;
+    errno=0;
+    *n=strtoll(s,&end,10);
+    if(errno || end==s) return 0;
+    while(isspace((unsigned char)*end)) ++end;
+    return !*end;
+}
+
 long long sugya_read(void) {
-    char buf[256], *end;
+    char buf[256];
+    long long n;
     fflush(stdout);
-    if (fgets(buf,sizeof buf,stdin) && (strchr(buf,'\n') || feof(stdin))) {
-        errno=0;
-        long long n=strtoll(buf,&end,10);
-        if (!errno && end!=buf) {
-            while (isspace((unsigned char)*end)) ++end;
-            if (!*end) return n;
-        }
-    }
+    if (fgets(buf,sizeof buf,stdin) && (strchr(buf,'\n') || feof(stdin)) && parse_number(buf,&n))
+        return n;
     utf8_console();
     fputs("קשיא: נדרש מספר שלם\n",stderr);
     exit(1);
@@ -185,6 +190,177 @@ Value *sugya_join(intptr_t a,intptr_t b,int flags) {
     if(flags&1) sugya_release((Value*)a);
     if(flags&2) sugya_release((Value*)b);
     return v;
+}
+
+// Text methods. Text never changes in place, so each result is a new text.
+// Positions count Unicode code points. Every text or array given is consumed.
+static const char *next_character(const char *s) {
+    ++s;
+    while(((unsigned char)*s&0xC0)==0x80) ++s;
+    return s;
+}
+static long long characters(const char *s,const char *end) {
+    long long n=0;
+    for(;s<end;s=next_character(s)) ++n;
+    return n;
+}
+static Value *new_text(const char *s,size_t n) {
+    Value *v=alloc_value(n+1,0);
+    memcpy(data(v),s,n);
+    return v;
+}
+static size_t grow(size_t total,size_t count,size_t bytes) {
+    if(bytes && count>(SIZE_MAX/2-total)/bytes) fail("אין די זיכרון");
+    return total+count*bytes;
+}
+long long sugya_text_compare(Value *a,Value *b) {
+    int order=strcmp(data(a),data(b));
+    sugya_release(a);
+    sugya_release(b);
+    return (order>0)-(order<0);
+}
+long long sugya_text_length(Value *v) {
+    char *s=data(v);
+    long long n=characters(s,s+strlen(s));
+    sugya_release(v);
+    return n;
+}
+Value *sugya_text_slice(Value *v,long long from,long long to) {
+    const char *s=data(v),*end=s+strlen(s),*start=s;
+    long long length=characters(s,end);
+    if(from<0 || to<from || to>length) {
+        char message[160];
+        snprintf(message,sizeof message,"קטע %lld עד %lld מחוץ למילתא שאורכה %lld",from,to,length);
+        fail(message);
+    }
+    for(long long i=0;i<from;++i) start=next_character(start);
+    end=start;
+    for(long long i=from;i<to;++i) end=next_character(end);
+    Value *result=new_text(start,(size_t)(end-start));
+    sugya_release(v);
+    return result;
+}
+Value *sugya_text_at(Value *v,long long i) {
+    const char *s=data(v);
+    long long length=characters(s,s+strlen(s));
+    if(i<0 || i>=length) {
+        char message[128];
+        snprintf(message,sizeof message,"מקום %lld מחוץ למילתא שאורכה %lld",i,length);
+        fail(message);
+    }
+    return sugya_text_slice(v,i,i+1);
+}
+long long sugya_text_find(Value *v,Value *part) {
+    const char *s=data(v),*found=strstr(s,data(part));
+    long long i=found?characters(s,found):-1;
+    sugya_release(v);
+    sugya_release(part);
+    return i;
+}
+long long sugya_text_contains(Value *v,Value *part){return sugya_text_find(v,part)>=0;}
+static long long matches(Value *v,Value *part,int at_end) {
+    size_t m=strlen(data(v)),n=strlen(data(part));
+    long long same=n<=m && !memcmp(data(v)+(at_end?m-n:0),data(part),n);
+    sugya_release(v);
+    sugya_release(part);
+    return same;
+}
+long long sugya_text_starts(Value *v,Value *part){return matches(v,part,0);}
+long long sugya_text_ends(Value *v,Value *part){return matches(v,part,1);}
+Value *sugya_text_replace(Value *v,Value *old,Value *new_part) {
+    const char *s=data(v),*from=data(old),*to=data(new_part),*found;
+    size_t n=strlen(from),m=strlen(to),count=0;
+    if(!n) fail("אין להחליף מילתא ריקה");
+    for(const char *p=s;(found=strstr(p,from));p=found+n) ++count;
+    Value *result=alloc_value(grow(strlen(s)-count*n+1,count,m),0);
+    char *out=data(result);
+    for(;(found=strstr(s,from));s=found+n) {
+        memcpy(out,s,(size_t)(found-s));
+        out+=found-s;
+        memcpy(out,to,m);
+        out+=m;
+    }
+    memcpy(out,s,strlen(s)+1);
+    sugya_release(v);
+    sugya_release(old);
+    sugya_release(new_part);
+    return result;
+}
+Value *sugya_text_trim(Value *v) {
+    // ASCII whitespace only, so the result does not depend on the locale.
+    const char *space=" \t\n\r\v\f",*s=data(v);
+    s+=strspn(s,space);
+    size_t n=strlen(s);
+    while(n && strchr(space,s[n-1])) --n;
+    Value *result=new_text(s,n);
+    sugya_release(v);
+    return result;
+}
+Value *sugya_text_reverse(Value *v) {
+    const char *s=data(v);
+    size_t n=strlen(s);
+    Value *result=alloc_value(n+1,0);
+    char *out=data(result)+n;
+    while(*s) {
+        const char *next=next_character(s);
+        out-=next-s;
+        memcpy(out,s,(size_t)(next-s));
+        s=next;
+    }
+    sugya_release(v);
+    return result;
+}
+Value *sugya_text_repeat(Value *v,long long count) {
+    if(count<0) fail("מספר חזרות שלילי");
+    size_t n=strlen(data(v));
+    if(!n) return v;
+    if((unsigned long long)count>SIZE_MAX/2) fail("אין די זיכרון");
+    Value *result=alloc_value(grow(1,(size_t)count,n),0);
+    for(long long i=0;i<count;++i) memcpy(data(result)+(size_t)i*n,data(v),n);
+    sugya_release(v);
+    return result;
+}
+long long sugya_text_number(Value *v) {
+    long long n;
+    if(!parse_number(data(v),&n)) fail("המילתא אינה מספר שלם");
+    sugya_release(v);
+    return n;
+}
+// An empty separator splits into characters.
+Value *sugya_text_split(Value *v,Value *separator) {
+    Value *result=sugya_array(0,1);
+    const char *s=data(v),*by=data(separator),*found;
+    size_t n=strlen(by);
+    if(n) {
+        for(;(found=strstr(s,by));s=found+n) append(result,(intptr_t)new_text(s,(size_t)(found-s)));
+        append(result,(intptr_t)sugya_copy(s));
+    } else while(*s) {
+        const char *next=next_character(s);
+        append(result,(intptr_t)new_text(s,(size_t)(next-s)));
+        s=next;
+    }
+    sugya_release(v);
+    sugya_release(separator);
+    return result;
+}
+Value *sugya_text_join(Value *separator,Value *a) {
+    size_t n=strlen(data(separator)),total=1;
+    for(intptr_t i=0;i<a->fields[0];++i) {
+        total=grow(total,1,strlen(data((Value*)items(a)[i])));
+        if(i) total=grow(total,1,n);
+    }
+    Value *result=alloc_value(total,0);
+    char *out=data(result);
+    for(intptr_t i=0;i<a->fields[0];++i) {
+        const char *s=data((Value*)items(a)[i]);
+        size_t m=strlen(s);
+        if(i) { memcpy(out,data(separator),n); out+=n; }
+        memcpy(out,s,m);
+        out+=m;
+    }
+    sugya_release(separator);
+    sugya_release(a);
+    return result;
 }
 void sugya_print(Value *v){utf8_console();puts(data(v));sugya_release(v);}
 
