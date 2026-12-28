@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+home=$(CDPATH= cd "$(dirname "$0")" && pwd)
+host=$(uname -m)
+arch=${SUGYA_ARCH:-$host}
+case $arch in aarch64) arch=arm64;; esac
+case $arch in x86_64|arm64) ;; *) echo "Unsupported architecture: $arch" >&2; exit 1;; esac
+# Apple's cc can build for either architecture. Elsewhere it builds for the host.
+link() {
+    if [ "$(uname -s)" = Darwin ]; then cc -arch "$arch" "$@"; else cc "$@"; fi
+}
+if [ "$#" -ne 2 ] && ! { [ "$#" -eq 3 ] && [ "$3" = "-O" ]; }; then echo "Usage: ./sugya build|run|asm file.sugya [-O]" >&2; exit 1; fi
+case $2 in /*) src=$2;; *) src=$PWD/$2;; esac
+case "$src" in *.sugya) ;; *) echo "Expected .sugya file" >&2; exit 1;; esac
+dir=$(mktemp -d "${TMPDIR:-/tmp}/sugya.XXXXXXXX")
+trap 'rm -rf "$dir"' EXIT
+compiler=$home/.sugyac-$host
+if [ ! -x "$compiler" ] || [ "$home/sugya.cpp" -nt "$compiler" ]; then
+    c++ -std=c++17 -O2 "$home/sugya.cpp" -o "$dir/compiler"
+    mv "$dir/compiler" "$compiler"
+fi
+"$compiler" "$src" ${3:+"$3"} --arch "$arch" > "$dir/out.s"
+case $1 in
+    asm) cat "$dir/out.s";;
+    run) link "$dir/out.s" "$home/runtime.c" -o "$dir/program"; "$dir/program";;
+    build)
+        target=${src%.sugya}
+        if [ -e "$target" ] || [ -L "$target" ]; then
+            echo "Output already exists: $target. Move it first or use run." >&2
+            exit 1
+        fi
+        link "$dir/out.s" "$home/runtime.c" -o "$dir/program"
+        mv "$dir/program" "$target"
+        echo "$target";;
+    *) echo "Expected build, run or asm" >&2; exit 1;;
+esac

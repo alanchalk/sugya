@@ -1,0 +1,66 @@
+{
+  "Sugya header": {
+    "prefix": "header",
+    "body": [
+      "לשנא דארמית",
+      "$0"
+    ],
+    "description": "Start a word-syntax Sugya file"
+  },
+  "Function": {
+    "prefix": "function",
+    "body": [
+      "מהלך ${1:name}(${2:argument}) {",
+      "    $0",
+      "}"
+    ],
+    "description": "Declare a Sugya function"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "מינא ${1:ClassName}(${2:מנינא field}) {",
+      "    מהלך ${3:method}() {",
+      "        $0",
+      "    }",
+      "}"
+    ],
+    "description": "Declare a Sugya class"
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "אי ${1:condition} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Declare an if block"
+  },
+  "If else": {
+    "prefix": "ifelse",
+    "body": [
+      "אי ${1:condition} {",
+      "    ${2}",
+      "} ואי לאו {",
+      "    $0",
+      "}"
+    ],
+    "description": "Declare an if/else block"
+  },
+  "While": {
+    "prefix": "while",
+    "body": [
+      "כל כמה ד ${1:condition} {",
+      "    $0",
+      "}"
+    ],
+    "description": "Declare a while loop"
+  },
+  "Print": {
+    "prefix": "print",
+    "body": [
+      "תא שמע(${1:\"text\"})"
+    ],
+    "description": "Print a Sugya expression"
+  }
+}

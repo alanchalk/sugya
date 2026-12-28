@@ -1,0 +1,903 @@
+// Sugya 0.7.2 — two-pass compiler for x86-64 (Intel syntax, System V) and ARM64.
+#include <iostream>
+#include <sstream>
+#include <fstream>
+#include <map>
+#include <set>
+#include <vector>
+#include <cctype>
+#include <stdexcept>
+using namespace std;
+
+#ifdef __APPLE__
+const string prefix = "_";
+#else
+const string prefix = "";
+#endif
+
+// A backend. Expression results live in one register (RAX or X0), saved operands
+// on the machine stack, and variables at a byte offset below the frame pointer.
+struct Target {
+    ostringstream code;
+    virtual ~Target() {}
+    void label(string name) { code<<name<<":\n"; }
+    void runtime(string fn) { call(prefix+fn); }
+    virtual void line(int n)=0;
+    virtual void push()=0;                          // save the result
+    virtual void pop()=0;                           // restore the result
+    virtual void popArgument(int i)=0;
+    virtual void popOperands()=0;                   // saved value on the left, result on the right
+    virtual void call(string label)=0;
+    virtual void number(long long value)=0;
+    virtual void argument(int i,long long value)=0;
+    virtual void resultArgument()=0;                // result to first argument
+    virtual void variableArgument(int offset)=0;    // variable to first argument
+    virtual void savedArgument()=0;                 // second saved value to first argument
+    virtual void joinArguments(int flags)=0;
+    virtual void stringArgument(string label)=0;
+    virtual void drop()=0;                          // discard a saved value
+    virtual void load(int offset)=0;
+    virtual void loadField(int offset)=0;           // field of the object in the result
+    virtual void popField(int offset)=0;            // saved value into a field of the result
+    // Store the result in a variable, or in the field reached through path.
+    // When swapping, the previous value becomes the first argument.
+    virtual void store(int offset,const vector<int>& path,bool swap)=0;
+    virtual void storeParameter(int i,int offset)=0;
+    virtual void negate()=0;
+    virtual void invert()=0;
+    virtual void truth()=0;                         // normalize the result to 0 or 1
+    virtual void branch(bool nonzero,string label)=0;
+    virtual void jump(string label)=0;
+    virtual void compare(string op)=0;
+    virtual void arithmetic(string op)=0;
+    virtual void divide(bool remainder,string id)=0;
+    virtual void printNumber()=0;
+    virtual void leave()=0;
+    virtual string function(string label,int variables)=0; // wrap code with a frame
+    virtual string header()=0;
+    virtual string footer()=0;
+    virtual string peephole(string input)=0;
+};
+
+struct X86: Target {
+    const vector<string> regs={"rdi","rsi","rdx","rcx","r8","r9"};
+    int depth=0; // pending pushes, for 16-byte call alignment
+    string variable(int offset) { return "[rbp - "+to_string(offset)+"]"; }
+    void popTo(string reg) { code<<"  pop "<<reg<<"\n"; --depth; }
+    void line(int n) override { code<<"  # line "<<n<<"\n"; }
+    void push() override { code<<"  push rax\n"; ++depth; }
+    void pop() override { popTo("rax"); }
+    void popArgument(int i) override { popTo(regs[i]); }
+    void popOperands() override { code<<"  mov rcx, rax\n"; pop(); }
+    void call(string label) override {
+        if (depth%2) code<<"  sub rsp, 8\n";
+        code<<"  call "<<label<<"\n";
+        if (depth%2) code<<"  add rsp, 8\n";
+    }
+    void number(long long value) override { code<<"  mov rax, "<<value<<"\n"; }
+    void argument(int i,long long value) override { code<<"  mov "<<regs[i]<<", "<<value<<"\n"; }
+    void resultArgument() override { code<<"  mov rdi, rax\n"; }
+    void variableArgument(int offset) override { code<<"  mov rdi, "<<variable(offset)<<"\n"; }
+    void savedArgument() override { code<<"  mov rdi, [rsp + 8]\n"; }
+    void joinArguments(int flags) override {
+        code<<"  mov rsi, rax\n"; popTo("rdi");
+        code<<"  mov edx, "<<flags<<"\n";
+    }
+    void stringArgument(string label) override { code<<"  lea rdi, [rip + "<<label<<"]\n"; }
+    void drop() override { popTo("rcx"); }
+    void load(int offset) override { code<<"  mov rax, "<<variable(offset)<<"\n"; }
+    void loadField(int offset) override { code<<"  mov rax, [rax + "<<offset<<"]\n"; }
+    void popField(int offset) override {
+        popTo("rcx");
+        code<<"  mov [rax + "<<offset<<"], rcx\n";
+    }
+    void store(int offset,const vector<int>& path,bool swap) override {
+        string address=variable(offset);
+        for(int field:path) {
+            code<<"  mov r11, "<<address<<"\n";
+            address="[r11 + "+to_string(field)+"]";
+        }
+        if(swap) code<<"  mov rdi, "<<address<<"\n";
+        code<<"  mov "<<address<<", rax\n";
+    }
+    void storeParameter(int i,int offset) override { code<<"  mov "<<variable(offset)<<", "<<regs[i]<<"\n"; }
+    void negate() override { code<<"  neg rax\n"; }
+    void invert() override { code<<"  test rax, rax\n  sete al\n  movzx eax, al\n"; }
+    void truth() override { code<<"  test rax, rax\n  setne al\n  movzx eax, al\n"; }
+    void branch(bool nonzero,string label) override {
+        code<<"  test rax, rax\n  "<<(nonzero?"jnz ":"jz ")<<label<<"\n";
+    }
+    void jump(string label) override { code<<"  jmp "<<label<<"\n"; }
+    void compare(string op) override {
+        static const map<string,string> cc={{">","g"},{"<","l"},{"==","e"},{"!=","ne"},{">=","ge"},{"<=","le"}};
+        code<<"  cmp rax, rcx\n  set"<<cc.at(op)<<" al\n  movzx eax, al\n";
+    }
+    void arithmetic(string op) override {
+        code<<"  "<<(op=="*"?"imul":op=="+"?"add":"sub")<<" rax, rcx\n";
+    }
+    void divide(bool remainder,string id) override {
+        code<<"  test rcx, rcx\n  jz Lerr"<<id<<"\n  cmp rcx, -1\n  jne Ldiv"<<id
+            <<"\n  mov rdx, 0x8000000000000000\n  cmp rax, rdx\n  jne Ldiv"<<id
+            <<"\nLerr"<<id<<":\n  and rsp, -16\n  call "<<prefix<<"sugya_div_error\n  ud2\nLdiv"
+            <<id<<":\n  cqo\n  idiv rcx\n";
+        if (remainder) code<<"  mov rax, rdx\n";
+    }
+    void printNumber() override {
+        code<<"  mov rsi, rax\n  lea rdi, [rip + Lfmt]\n  xor eax, eax\n  call "<<prefix<<"printf\n";
+    }
+    void leave() override { code<<"  leave\n  ret\n"; }
+    string function(string label,int variables) override {
+        return label+":\n  push rbp\n  mov rbp, rsp\n  sub rsp, "+to_string(16*((variables+1)/2))
+            +"\n"+code.str()+"  xor eax, eax\n  leave\n  ret\n";
+    }
+    string header() override { return ".intel_syntax noprefix\n.text\n.globl "+prefix+"main\n"; }
+    string footer() override { return ".data\nLfmt: .asciz \"%lld\\n\"\n"; }
+    string peephole(string input) override {
+        vector<string> out;
+        istringstream in(input);
+        string row;
+        bool dead=false;
+        while (getline(in,row)) {
+            if (!row.empty() && row.back()==':') dead=false;
+            if (dead) continue;
+            if (row=="  sub rsp, 0") continue;
+            if (row.rfind("  pop ",0)==0 && !out.empty() && out.back()=="  push rax") {
+                out.pop_back();
+                string reg=row.substr(6);
+                if (reg=="rax") continue;
+                row="  mov "+reg+", rax";
+            }
+            if ((row=="  mov rdi, rax" || row=="  mov rcx, rax") &&
+                !out.empty() && out.back().rfind("  mov rax, ",0)==0) {
+                row=row.substr(0,11)+out.back().substr(11);
+                out.pop_back();
+            }
+            // A comparison immediately used as a condition can branch on flags.
+            size_t n=out.size();
+            if (row.rfind("  jz Lend",0)==0 && n>=4 && out[n-1]=="  test rax, rax" &&
+                out[n-2]=="  movzx eax, al" && out[n-3].rfind("  set",0)==0 && out[n-4]=="  cmp rax, rcx") {
+                static const map<string,string> inverse={{"g","le"},{"ge","l"},{"l","ge"},{"le","g"},{"e","ne"},{"ne","e"}};
+                string cond=out[n-3].substr(5,out[n-3].size()-8);
+                row="  j"+inverse.at(cond)+row.substr(4);
+                out.resize(n-3);
+                if (n>=8 && out[n-5]=="  pop rax" && out[n-6]=="  mov rcx, 0" &&
+                    out[n-7]=="  push rax" && out[n-8].rfind("  mov rax, [rbp",0)==0) {
+                    string addr=out[n-8].substr(11);
+                    out.resize(n-8);
+                    out.push_back("  cmp qword ptr "+addr+", 0");
+                }
+            }
+            out.push_back(row);
+            dead=row=="  ret" || row.rfind("  jmp ",0)==0;
+        }
+        ostringstream result;
+        for (auto& x:out) result<<x<<"\n";
+        return result.str();
+    }
+};
+
+// Apple silicon, and any AAPCS64 system. X0 is both the result and the first
+// argument. Each saved value takes 16 bytes, so SP is always aligned.
+struct Arm64: Target {
+    // Any 64-bit constant, 16 bits at a time.
+    void immediate(string reg,unsigned long long value) {
+        code<<"  mov "<<reg<<", #"<<(value&0xffff)<<"\n";
+        for(int shift=16;shift<64;shift+=16) if((value>>shift)&0xffff)
+            code<<"  movk "<<reg<<", #"<<((value>>shift)&0xffff)<<", lsl #"<<shift<<"\n";
+    }
+    // Unscaled offsets reach 256 bytes. Compute more distant addresses in X9.
+    string variable(int offset) {
+        if(offset<=256) return "[x29, #-"+to_string(offset)+"]";
+        immediate("x9",offset);
+        code<<"  sub x9, x29, x9\n";
+        return "[x9]";
+    }
+    void line(int n) override { code<<"  // line "<<n<<"\n"; }
+    void push() override { code<<"  str x0, [sp, #-16]!\n"; }
+    void pop() override { popArgument(0); }
+    void popArgument(int i) override { code<<"  ldr x"<<i<<", [sp], #16\n"; }
+    void popOperands() override { code<<"  mov x1, x0\n"; pop(); }
+    void call(string label) override { code<<"  bl "<<label<<"\n"; }
+    void number(long long value) override { immediate("x0",value); }
+    void argument(int i,long long value) override { immediate("x"+to_string(i),value); }
+    void resultArgument() override {}
+    void variableArgument(int offset) override { load(offset); }
+    void savedArgument() override { code<<"  ldr x0, [sp, #16]\n"; }
+    void joinArguments(int flags) override { popOperands(); immediate("x2",flags); }
+    void stringArgument(string label) override {
+#ifdef __APPLE__
+        code<<"  adrp x0, "<<label<<"@PAGE\n  add x0, x0, "<<label<<"@PAGEOFF\n";
+#else
+        code<<"  adrp x0, "<<label<<"\n  add x0, x0, :lo12:"<<label<<"\n";
+#endif
+    }
+    void drop() override { code<<"  add sp, sp, #16\n"; }
+    void load(int offset) override { string address=variable(offset); code<<"  ldr x0, "<<address<<"\n"; }
+    void loadField(int offset) override { code<<"  ldr x0, [x0, #"<<offset<<"]\n"; }
+    void popField(int offset) override {
+        popArgument(1);
+        code<<"  str x1, [x0, #"<<offset<<"]\n";
+    }
+    void store(int offset,const vector<int>& path,bool swap) override {
+        string address=variable(offset);
+        for(int field:path) {
+            code<<"  ldr x9, "<<address<<"\n";
+            address="[x9, #"+to_string(field)+"]";
+        }
+        if(swap) code<<"  ldr x10, "<<address<<"\n";
+        code<<"  str x0, "<<address<<"\n";
+        if(swap) code<<"  mov x0, x10\n";
+    }
+    void storeParameter(int i,int offset) override { code<<"  str x"<<i<<", "<<variable(offset)<<"\n"; }
+    void negate() override { code<<"  neg x0, x0\n"; }
+    void invert() override { code<<"  cmp x0, #0\n  cset x0, eq\n"; }
+    void truth() override { code<<"  cmp x0, #0\n  cset x0, ne\n"; }
+    void branch(bool nonzero,string label) override {
+        code<<"  "<<(nonzero?"cbnz":"cbz")<<" x0, "<<label<<"\n";
+    }
+    void jump(string label) override { code<<"  b "<<label<<"\n"; }
+    void compare(string op) override {
+        static const map<string,string> cc={{">","gt"},{"<","lt"},{"==","eq"},{"!=","ne"},{">=","ge"},{"<=","le"}};
+        code<<"  cmp x0, x1\n  cset x0, "<<cc.at(op)<<"\n";
+    }
+    void arithmetic(string op) override {
+        code<<"  "<<(op=="*"?"mul":op=="+"?"add":"sub")<<" x0, x0, x1\n";
+    }
+    // SDIV never traps, so both error cases are checked here as on x86.
+    void divide(bool remainder,string id) override {
+        code<<"  cbz x1, Lerr"<<id<<"\n  cmn x1, #1\n  b.ne Ldiv"<<id
+            <<"\n  mov x2, #0x8000000000000000\n  cmp x0, x2\n  b.ne Ldiv"<<id
+            <<"\nLerr"<<id<<":\n  bl "<<prefix<<"sugya_div_error\n  brk #1\nLdiv"<<id<<":\n";
+        if (remainder) code<<"  sdiv x2, x0, x1\n  msub x0, x2, x1, x0\n";
+        else code<<"  sdiv x0, x0, x1\n";
+    }
+    // Apple passes variadic arguments differently, so do not call printf directly.
+    void printNumber() override { runtime("sugya_print_number"); }
+    void leave() override { code<<"  mov sp, x29\n  ldp x29, x30, [sp], #16\n  ret\n"; }
+    string function(string label,int variables) override {
+        string body=code.str();
+        code.str("");
+        code<<label<<":\n  stp x29, x30, [sp, #-16]!\n  mov x29, sp\n";
+        int bytes=16*((variables+1)/2);
+        if(bytes>4095) { immediate("x9",bytes); code<<"  sub sp, sp, x9\n"; }
+        else if(bytes) code<<"  sub sp, sp, #"<<bytes<<"\n";
+        code<<body<<"  mov x0, #0\n";
+        leave();
+        return code.str();
+    }
+    string header() override { return ".text\n.p2align 2\n.globl "+prefix+"main\n"; }
+    string footer() override { return ".data\n"; }
+    string peephole(string input) override {
+        const string save="  str x0, [sp, #-16]!",restore="  ldr x0, [sp], #16";
+        vector<string> out;
+        istringstream in(input);
+        string row;
+        bool dead=false;
+        while (getline(in,row)) {
+            if (!row.empty() && row.back()==':') dead=false;
+            if (dead) continue;
+            size_t n=out.size();
+            // A value saved and restored at once only moves between registers.
+            if (n && out[n-1]==save && row.rfind("  ldr x",0)==0 && row.size()>13 &&
+                row.substr(row.size()-11)==", [sp], #16") {
+                string reg=row.substr(6,row.size()-17);
+                out.pop_back();
+                if (reg=="x0") continue;
+                row="  mov "+reg+", x0";
+            }
+            // Load a constant or variable on the right directly into X1.
+            else if (row==restore && n>=3 && out[n-1]=="  mov x1, x0" && out[n-3]==save &&
+                (out[n-2].rfind("  mov x0, #",0)==0 || out[n-2].rfind("  ldr x0, [x29",0)==0)) {
+                string right=out[n-2];
+                right[7]='1';
+                out.resize(n-3);
+                row=right;
+            }
+            // A comparison immediately used as a condition can branch on flags.
+            else if (row.rfind("  cbz x0, Lend",0)==0 && n>=2 &&
+                out[n-1].rfind("  cset x0, ",0)==0 && out[n-2].rfind("  cmp ",0)==0) {
+                static const map<string,string> inverse={{"gt","le"},{"ge","lt"},{"lt","ge"},{"le","gt"},{"eq","ne"},{"ne","eq"}};
+                row="  b."+inverse.at(out[n-1].substr(11))+row.substr(9);
+                out.pop_back();
+            }
+            out.push_back(row);
+            dead=row=="  ret" || row.rfind("  b ",0)==0;
+        }
+        ostringstream result;
+        for (auto& x:out) result<<x<<"\n";
+        return result.str();
+    }
+};
+
+struct Compiler {
+    Target& target;
+    explicit Compiler(Target& t): target(t) {}
+    map<string,int> slots;
+    vector<string> tokens;
+    size_t pos = 0;
+    int line = 0, serial = 0;
+    struct Block { string start, end; int line; bool hasElse=false, before=false, thenReturns=false; };
+    vector<Block> blocks;
+    ostringstream literals;
+
+    // A type is מנינא, מילתא or a class name. All but מנינא are counted references.
+    using Type=string;
+    const Type integer="מנינא", textual="מילתא";
+    bool managed(const Type& t) { return t!=integer; }
+    struct Variable { string name; Type type; };
+    struct Function { string label; vector<Variable> args; Type returns; int line; };
+    map<string,Function> functions;
+    string current;
+    bool returned=false; // whether every path to this point has returned
+    static const size_t maxArguments=6;
+
+    map<string,vector<Variable>> classes;
+    map<string,Type> types; // variables of the function being emitted
+    map<string,string> owners;
+    // Byte offset of a field, replacing type by the type of the field.
+    int fieldOffset(Type& type,string key) {
+        if(!classes.count(type)) throw runtime_error("אין שדות לסוג "+type);
+        auto& fields=classes.at(type);
+        for(size_t i=0;i<fields.size();++i) if(fields[i].name==key) {
+            type=fields[i].type;
+            return 16+8*i;
+        }
+        throw runtime_error("שדה לא מוכר "+key);
+    }
+    void construct(string type) {
+        auto& fields=classes.at(type);
+        unsigned mask=0;
+        for(size_t i=0;i<fields.size();++i) {
+            if(i) expect(",");
+            if(expr()!=fields[i].type) throw runtime_error("סוג שדה שגוי "+fields[i].name);
+            if(managed(fields[i].type)) mask|=1u<<i;
+            target.push();
+        }
+        expect(")");
+        target.argument(0,fields.size());
+        target.argument(1,mask);
+        target.runtime("sugya_object");
+        for(size_t i=fields.size();i>0;--i) target.popField(16+8*(i-1));
+    }
+    // Release the object saved on top of the stack, keeping the result.
+    void releaseSaved() {
+        target.push();
+        target.savedArgument();
+        target.runtime("sugya_release");
+        target.pop();
+        target.drop();
+    }
+    // A method receiver arrives as the result. The callee borrows it, so an owned
+    // receiver is saved and released here. The callee owns all other arguments.
+    void callFunction(string name,bool method=false,bool owned=false) {
+        if (!functions.count(name)) throw runtime_error("פעולה לא מוכרת "+name);
+        auto& f=functions.at(name);
+        size_t count=0;
+        if(method) {
+            if(owned) target.push();
+            target.push(); ++count;
+        }
+        if (!take(")")) {
+            do {
+                Type type=expr();
+                if(count<f.args.size() && type!=f.args[count].type)
+                    throw runtime_error("סוג ארגומנט שגוי "+f.args[count].name);
+                target.push(); ++count;
+            } while (take(","));
+            expect(")");
+        }
+        if (count!=f.args.size()) throw runtime_error("מספר ארגומנטים שגוי "+name);
+        // Restore in reverse order so nested calls cannot overwrite earlier arguments.
+        while (count) target.popArgument(--count);
+        target.call(f.label);
+        if(method && owned) releaseSaved();
+    }
+    string identifier() {
+        string name=next();
+        unsigned char c=name[0];
+        if (!(isalpha(c)||c=='_'||c>=128) || name=="יהא" || name=="הדרן" ||
+            name=="תא" || name=="כל" || name=="אי" || name=="מהלך" || name=="אמר" || name=="הדר" || name=="ואי" || name=="פוק" || name=="זיל" || name=="אין" || name=="לאו" || name=="בעי" || name=="צרף" || name=="מינא")
+            throw runtime_error("שם לא חוקי");
+        return name;
+    }
+
+    bool words=false;
+    void lex(const string& s) {
+        if (!words) { lexClassic(s); return; }
+        tokens.clear();
+        pos=0;
+        static const map<string,string> aliases={
+            {"ליהוי","="},{"אוסיף","+"},{"בציר","-"},{"זימני","*"},
+            {"פליג","/"},{"שיורא","%"},{"שוי","=="},{"שאני","!="},
+            {"טפי",">"},{"זוטר","<"},{"ובהדי","&&"},{"או","||"},
+            {"לא","!"},{"פתח","("},{"סתום",")"},{"ותו",","},
+            {"אפס","0"},{"חד","1"},{"תרין","2"},{"תלת","3"},{"ארבע","4"},
+            {"חמש","5"},{"שית","6"},{"שבע","7"},{"תמני","8"},{"תשע","9"},{"עשר","10"}
+        };
+        istringstream input(s);
+        string a,b,c;
+        if (input>>a>>b>>c && a=="תא" && b=="שמע" && c=="מילתא") {
+                string text;
+                getline(input,text);
+                if (!text.empty() && text.back()=='\r') text.pop_back();
+                auto start=text.find_first_not_of(" \t");
+                tokens={"תא","שמע","(","\""+(start==string::npos?string():text.substr(start)),")"};
+                return;
+             }
+        lexClassic(s);
+        vector<string> raw;
+        raw.swap(tokens);
+        for (const auto& w:raw) {
+            if (w=="פירושא") break;
+            if (w=="שוי" && tokens.size()>=2 && tokens.back()=="||" &&
+                (tokens[tokens.size()-2]==">" || tokens[tokens.size()-2]=="<")) {
+                tokens.pop_back();
+                tokens.back()+= "=";
+                continue;
+            }
+            if (w.front()!='"' && w.find_first_of("+-*/%=!<>&|")!=string::npos)
+                throw runtime_error("בלשון ארמית יש להשתמש במילים");
+            tokens.push_back(aliases.count(w)?aliases.at(w):w);
+        }
+        if (tokens.size()>=2 && tokens[0]=="תא" && tokens[1]=="שמע") {
+            if (tokens.size()>=4 && tokens[2]=="(" && tokens[3].front()=='"') return;
+            tokens.insert(tokens.begin()+2,"(");
+            tokens.push_back(")");
+        }
+    }
+    void lexClassic(const string& s) {
+        tokens.clear();
+        pos = 0;
+        for (size_t i=0; i<s.size();) {
+            unsigned char c=s[i];
+            if (c=='#') break;
+            if (isspace(c)) { ++i; continue; }
+            size_t begin=i++;
+            if (c=='"') {
+                string value(1,'"');
+                while (i<s.size() && s[i]!='"') {
+                    char ch=s[i++];
+                    if (ch=='\\') {
+                        if (i==s.size()) throw runtime_error("חסר תו");
+                        ch=s[i++];
+                        if (ch=='n') ch='\n';
+                        else if (ch=='t') ch='\t';
+                        else if (ch!='"' && ch!='\\') throw runtime_error("תו לא מוכר");
+                    }
+                    if (!ch) throw runtime_error("תו אפס");
+                    value+=ch;
+                }
+                if (i==s.size()) throw runtime_error("חסרות מרכאות");
+                ++i;
+                tokens.push_back(value);
+                continue;
+            }
+            if (isalnum(c) || c=='_' || c>=128) {
+                while (i<s.size()) {
+                    unsigned char d=s[i];
+                    if (!(isalnum(d) || d=='_' || d>=128)) break;
+                    ++i;
+                }
+            } else if ((c=='&'||c=='|') && i<s.size() && s[i]==c) ++i;
+            else if (string("<>=!").find(c)!=string::npos && i<s.size() && s[i]=='=') ++i;
+            if (words && s.substr(begin,i-begin)=="פירושא") break;
+            tokens.push_back(s.substr(begin,i-begin));
+        }
+    }
+    string peek() { return pos<tokens.size()?tokens[pos]:""; }
+    string next() {
+        if (peek().empty()) throw runtime_error("חסר ביטוי");
+        return tokens[pos++];
+    }
+    bool take(string s) {
+        if (peek()!=s) return false;
+        ++pos;
+        return true;
+    }
+    void expect(string s) {
+        if (!take(s)) throw runtime_error("ציפיתי ל־"+s);
+    }
+    int slot(string name) {
+        if (!slots.count(name)) throw runtime_error("משתנה לא מוכר "+name);
+        return slots.at(name);
+    }
+    // Every expression leaves its value as the result. Save left operands on the stack.
+    void number(const Type& type) {
+        if (type!=integer) throw runtime_error("ציפיתי למנינא וקיבלתי "+type);
+    }
+    bool borrowed(string name) { return name=="דידי" && owners.count(current); }
+    void cleanup() {
+        for (auto& v:types) if (managed(v.second) && !borrowed(v.first)) {
+            target.push();
+            target.variableArgument(slot(v.first));
+            target.runtime("sugya_release");
+            target.pop();
+        }
+    }
+    // Whether the last primary ended in a call and so may stand as a statement.
+    bool called=false;
+    // An operand followed by any chain of fields and method calls.
+    // Variables and their fields are borrowed until the end of the chain.
+    Type primary() {
+        Type type=integer;
+        bool owned=false, variable=false, call=false;
+        if (take("(")) { type=expr(); expect(")"); owned=managed(type); }
+        else {
+            string t=next();
+            if (t=="-" || t=="!") {
+                number(expr(6));
+                if (t=="-") target.negate(); else target.invert();
+                called=false;
+                return integer;
+            }
+            if (t.front()=='"') {
+                type=textual; owned=true;
+                string label="Lstr"+to_string(++serial);
+                literals<<label<<":\n";
+                for (unsigned char byte:t.substr(1)) literals<<"  .byte "<<int(byte)<<"\n";
+                literals<<"  .byte 0\n";
+                target.stringArgument(label);
+                target.runtime("sugya_copy");
+            } else if (t=="בעי") {
+                expect("("); expect(")");
+                target.runtime("sugya_read");
+            } else if (t=="אין" || t=="לאו") target.number(t=="אין");
+            else if (isdigit((unsigned char)t[0])) {
+                size_t n;
+                auto value=stoll(t,&n);
+                if (n!=t.size()) throw runtime_error("מספר לא חוקי");
+                target.number(value);
+            } else if (take("(")) {
+                if(classes.count(t)) { construct(t); type=t; }
+                else { callFunction(t); type=functions.at(t).returns; call=true; }
+                owned=managed(type);
+            } else {
+                target.load(slot(t));
+                type=types.at(t);
+                variable=true;
+            }
+        }
+        while(take(".")) {
+            string member=identifier();
+            if(take("(")) {
+                if(!classes.count(type)) throw runtime_error("אין פעולות לסוג "+type);
+                // The call may replace the field that holds a borrowed receiver.
+                if(!owned && !variable) { retain(); owned=true; }
+                string name=type+"."+member;
+                callFunction(name,true,owned);
+                type=functions.at(name).returns;
+                owned=managed(type);
+                call=true;
+            } else {
+                int offset=fieldOffset(type,member);
+                if(owned) target.push();
+                target.loadField(offset);
+                if(owned) {
+                    if(managed(type)) retain();
+                    releaseSaved();
+                    owned=managed(type);
+                }
+                call=false;
+            }
+            variable=false;
+        }
+        if(managed(type) && !owned) retain();
+        called=call;
+        return type;
+    }
+    void retain() {
+        target.resultArgument();
+        target.runtime("sugya_retain");
+    }
+    // The result type of an expression. References are owned by the consumer.
+    Type expr(int minPrec=1) {
+        Type type=primary();
+        while (true) {
+            string op=peek();
+            static const set<string> comparisons={">","<","==","!=",">=","<="};
+            int prec=op=="||"?1:op=="&&"?2:comparisons.count(op)?3:(op=="+"||op=="-"||op=="צרף")?4:
+                     (op=="*"||op=="/"||op=="%")?5:0;
+            if (prec<minPrec) return type;
+            if (op=="צרף") {
+                next();
+                target.push();
+                Type right=expr(prec+1);
+                for(auto& t:{type,right}) if(classes.count(t)) throw runtime_error("אין לצרף מופע "+t);
+                target.joinArguments(int(managed(type))+2*int(managed(right)));
+                target.runtime("sugya_join");
+                type=textual;
+                continue;
+            }
+            number(type);
+            next();
+            if (prec<=2) {
+                string label="Lbool"+to_string(++serial);
+                target.branch(op=="||",label);
+                number(expr(prec+1));
+                target.label(label);
+                target.truth();
+                continue;
+            }
+            target.push();
+            number(expr(prec+1));
+            target.popOperands();
+            if (prec==3) target.compare(op);
+            else if (op=="/" || op=="%") target.divide(op=="%",to_string(++serial));
+            else target.arithmetic(op);
+        }
+    }
+    void statement() {
+        target.line(line);
+        if (take("הדר")) {
+            if (current.empty()) throw runtime_error("הדר מחוץ לפעולה");
+            if(expr()!=functions.at(current).returns) throw runtime_error("סוג החזרה שגוי, נדרש "+functions.at(current).returns);
+            cleanup();
+            returned=true;
+            target.leave();
+        } else if (take("תא")) {
+            expect("שמע"); expect("(");
+            Type type=expr();
+            if(classes.count(type)) throw runtime_error("אין להדפיס מופע "+type);
+            if (type==textual) {
+                target.resultArgument();
+                target.runtime("sugya_print");
+            } else target.printNumber();
+            expect(")");
+        } else if (take("ואי")) {
+            expect("לאו");
+            if (blocks.empty() || !blocks.back().start.empty() || blocks.back().hasElse)
+                throw runtime_error("ואי לאו ללא אי מתאים");
+            auto& b=blocks.back();
+            string done="Ldone"+to_string(++serial);
+            target.jump(done);
+            target.label(b.end);
+            b.end=done;
+            b.hasElse=true;
+            b.thenReturns=returned;
+            returned=b.before;
+        } else if (peek()=="פוק" || peek()=="זיל") {
+            bool stop=next()=="פוק";
+            auto it=blocks.rbegin();
+            while (it!=blocks.rend() && it->start.empty()) ++it;
+            if (it==blocks.rend()) throw runtime_error("מחוץ ללולאה");
+            target.jump(stop?it->end:it->start);
+        } else if (take("הדרן")) {
+            if (blocks.empty()) throw runtime_error("הדרן ללא פתיחה");
+            auto b=blocks.back(); blocks.pop_back();
+            if (!b.start.empty()) target.jump(b.start);
+            target.label(b.end);
+            returned=b.before || (b.hasElse && b.thenReturns && returned);
+        } else if (peek()=="כל" || peek()=="אי") {
+            bool loop=next()=="כל";
+            if (loop) { expect("כמה"); expect("ד"); }
+            string id=to_string(++serial);
+            blocks.push_back({loop?"Lloop"+id:"","Lend"+id,line,false,returned});
+            if (loop) target.label("Lloop"+id);
+            number(expr());
+            target.branch(false,"Lend"+id);
+        } else {
+            bool declare=take("יהא");
+            size_t start=pos;
+            string name=identifier();
+            vector<string> path;
+            if(!declare) while(take(".")) path.push_back(identifier());
+            if(!declare && peek()=="(") {
+                pos=start;
+                Type type=primary();
+                if(!called) throw runtime_error("ציפיתי לקריאה לפעולה");
+                if(managed(type)) {
+                    target.resultArgument();
+                    target.runtime("sugya_release");
+                }
+                if(!peek().empty()) throw runtime_error("מילה מיותרת "+peek());
+                return;
+            }
+            expect("=");
+            if (declare) {
+                if (!blocks.empty()) throw runtime_error("יש להכריז על משתנים מחוץ לבלוק");
+                if (classes.count(name) || slots.count(name)) throw runtime_error("משתנה כבר קיים");
+                Type type=expr();
+                types[name]=type;
+                int offset=8*(slots.size()+1);
+                slots[name]=offset;
+                target.store(offset,{},false);
+            } else {
+                int offset=slot(name);
+                Type type=types.at(name);
+                if(path.empty() && borrowed(name)) throw runtime_error("אין להחליף את דידי");
+                Type actual=expr();
+                vector<int> fields;
+                for(auto& key:path) fields.push_back(fieldOffset(type,key));
+                if(actual!=type) throw runtime_error("אין להשים "+actual+" במקום "+type);
+                // The path is walked only now, since the value may have replaced
+                // objects along it.
+                target.store(offset,fields,managed(type));
+                if(managed(type)) target.runtime("sugya_release");
+            }
+        }
+        if (!peek().empty()) throw runtime_error("מילה מיותרת "+peek());
+    }
+    bool optimize=false;
+    void compile(istream& src) {
+        // First collect signatures and split bodies from the main program.
+        using Row=pair<int,vector<string>>;
+        map<string,vector<Row>> bodies;
+        vector<Row> rows;
+        bool braces=false;
+        string s;
+        int nesting=0; string owner;
+        while (getline(src,s)) {
+            ++line;
+            if (line==1 && s.compare(0,3,"\xef\xbb\xbf")==0) s.erase(0,3);
+            if (line==1 && (s=="לשנא דארמית" || s=="לשנא דארמית\r")) {
+                words=true;
+                continue;
+            }
+            lex(s);
+            if (tokens.empty()) continue;
+            // Split at brace tokens only. Strings and comments stay intact.
+            vector<string> part;
+            auto flush=[&](){
+                if(!part.empty()) rows.push_back({line,part});
+                part.clear();
+            };
+            for(auto& token:tokens) {
+                if(token=="{" || token=="}") {
+                    braces=true;
+                    flush();
+                    rows.push_back({line,{token}});
+                } else part.push_back(token);
+            }
+            flush();
+        }
+        for(size_t k=0;k<rows.size();++k) {
+            line=rows[k].first;
+            tokens=rows[k].second;
+            pos=0;
+            if(braces) {
+                if(peek()=="הדרן") throw runtime_error("יש לסגור בלוק בעזרת }");
+                if(peek()=="}") {
+                    if(k+1<rows.size() && rows[k+1].second.front()=="ואי") {
+                        ++k;
+                        line=rows[k].first;
+                        tokens=rows[k].second;
+                    } else tokens={"הדרן"};
+                } else if(peek()=="ואי") throw runtime_error("חסר } לפני ואי לאו");
+                else if(peek()=="{") throw runtime_error("פתיחת בלוק לא צפויה");
+                if(peek()=="מהלך" || peek()=="אמר" || peek()=="מינא" ||
+                   peek()=="כל" || peek()=="אי" || peek()=="ואי") {
+                    if(k+1==rows.size() || rows[k+1].second.front()!="{")
+                        throw runtime_error("חסר {");
+                    ++k;
+                }
+            }
+            if(take("מינא")) {
+                if(nesting || !owner.empty() || !current.empty()) throw runtime_error("מינא בתוך בלוק");
+                owner=identifier();
+                if(owner==integer || owner==textual) throw runtime_error("שם לא חוקי");
+                if(classes.count(owner) || functions.count(owner)) throw runtime_error("שם כפול");
+                auto& fields=classes[owner];
+                expect("(");
+                if(!take(")")) {
+                    do {
+                        // Fields refer only to earlier classes, so objects never form cycles.
+                        Type type=next();
+                        if(type!=integer && type!=textual && (type==owner || !classes.count(type)))
+                            throw runtime_error("סוג שדה חייב להיות מוגדר קודם: "+type);
+                        string key=identifier();
+                        for(auto& f:fields) if(f.name==key) throw runtime_error("שדה כפול");
+                        if(fields.size()>=30) throw runtime_error("יותר מדי שדות");
+                        fields.push_back({key,type});
+                    } while(take(","));
+                    expect(")");
+                }
+                if(!peek().empty()) throw runtime_error("חתימה לא חוקית");
+                continue;
+            }
+            if(!owner.empty() && current.empty() && peek()!="מהלך" && peek()!="אמר") {
+                if(take("הדרן") && peek().empty()) { owner.clear(); continue; }
+                throw runtime_error("נדרשת פעולה");
+            }
+            if (peek()=="מהלך" || peek()=="אמר") {
+                if (nesting || !current.empty()) throw runtime_error("פעולה בתוך בלוק");
+                if (!take("מהלך")) { expect("אמר"); expect("רב"); }
+                Type returns=integer;
+                if(pos+1<tokens.size() && tokens[pos+1]!="(") returns=next();
+                current=identifier();
+                if(!owner.empty()) { current=owner+"."+current; owners[current]=owner; }
+                else if(classes.count(current)) throw runtime_error("שם כפול");
+                if (functions.count(current)) throw runtime_error("פעולה כבר קיימת");
+                Function f{"Lfn"+to_string(functions.size()),{},returns,line};
+                if(!owner.empty()) f.args.push_back({"דידי",owner});
+                expect("(");
+                if (!take(")")) {
+                    do {
+                        Type type=integer;
+                        if(pos+1<tokens.size() && tokens[pos+1]!="," && tokens[pos+1]!=")") type=next();
+                        auto arg=identifier();
+                        for (auto& a:f.args) if (a.name==arg) throw runtime_error("פרמטר כפול");
+                        f.args.push_back({arg,type});
+                    } while(take(","));
+                    expect(")");
+                }
+                if (!peek().empty() || f.args.size()>maxArguments) throw runtime_error("חתימה לא חוקית");
+                functions[current]=f;
+                continue;
+            }
+            if (peek()=="אי" || peek()=="כל") ++nesting;
+            if (peek()=="הדרן") {
+                if (nesting) --nesting;
+                else if (!current.empty() && tokens.size()==1) { current.clear(); continue; }
+                else throw runtime_error("הדרן לא תקין");
+            }
+            bodies[current].push_back({line,tokens});
+        }
+        if (!owner.empty() || !current.empty() || nesting) throw runtime_error(braces?"חסר }":"חסר הדרן");
+        // Signatures may name classes declared later, so check them here.
+        for(auto& item:functions) {
+            line=item.second.line;
+            auto known=[&](const Type& t) {
+                if(t!=integer && t!=textual && !classes.count(t)) throw runtime_error("סוג לא מוכר "+t);
+            };
+            known(item.second.returns);
+            for(auto& a:item.second.args) known(a.type);
+        }
+        ostringstream output;
+        output<<target.header();
+        auto emit=[&](string name, Function f) {
+            current=name;
+            slots.clear(); types.clear(); returned=false;
+            target.code.str("");
+            for (size_t i=0;i<f.args.size();++i) {
+                slots[f.args[i].name]=8*(i+1);
+                types[f.args[i].name]=f.args[i].type;
+                target.storeParameter(i,8*(i+1));
+            }
+            for (auto& row:bodies[name]) {
+                line=row.first;
+                tokens=row.second; pos=0;
+                statement();
+            }
+            if(managed(f.returns) && !returned) {
+                line=f.line;
+                throw runtime_error("לא כל המסלולים מחזירים "+f.returns);
+            }
+            cleanup();
+            output<<target.function(f.label,slots.size());
+        };
+        emit("",{prefix+"main",{},integer,0});
+        for (auto& item:functions) emit(item.first,item.second);
+        cout<<(optimize?target.peephole(output.str()):output.str())<<target.footer()<<literals.str();
+#ifndef __APPLE__
+        cout<<".section .note.GNU-stack,\"\",@progbits\n";
+#endif
+    }
+};
+
+int main(int argc,char** argv) {
+#if defined(__aarch64__) || defined(__arm64__)
+    string arch="arm64";
+#else
+    string arch="x86_64";
+#endif
+    bool optimize=false,valid=argc>1;
+    for (int i=2;i<argc;++i) {
+        string option=argv[i];
+        if (option=="-O") optimize=true;
+        else if (option=="--arch" && i+1<argc) arch=argv[++i];
+        else valid=false;
+    }
+    if (arch!="x86_64" && arch!="arm64") valid=false;
+    if (!valid) { cerr<<"usage: sugya file.sugya [-O] [--arch x86_64|arm64] > file.s\n"; return 1; }
+    ifstream src(argv[1]);
+    if (!src) { cerr<<"Cannot open "<<argv[1]<<"\n"; return 1; }
+    X86 x86; Arm64 arm64;
+    Target* target=&x86;
+    if (arch=="arm64") target=&arm64;
+    Compiler compiler(*target); compiler.optimize=optimize;
+    try { compiler.compile(src); }
+    catch (const exception& e) {
+        cerr<<"קשיא בשורה "<<compiler.line<<" — "<<e.what()<<"\n";
+        return 1;
+    }
+}

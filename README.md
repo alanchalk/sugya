@@ -1,0 +1,481 @@
+# Sugya
+
+Sugya is a small Talmudic-Aramaic-inspired programming language that compiles
+to native x86-64 or ARM64 code. Its source is UTF-8, and its vocabulary uses
+Hebrew and Aramaic words.
+
+This repository contains:
+
+- the Sugya compiler (`sugya.cpp`)
+- the C runtime (`runtime.c`)
+- the `sugya` command-line launcher
+- examples and tutorials
+- a VS Code extension
+- a regression test suite
+
+If you are learning Sugya, begin with the
+[tutorials](tutorials/README.md). If you want to use the language now, follow
+the setup and command examples below.
+
+## 1. Requirements
+
+You need:
+
+- macOS or Linux
+- an x86-64 or ARM64 host
+- a C++17 compiler
+- the system C compiler (`cc`)
+- a shell
+
+On macOS, install Apple Command Line Tools if `c++` or `cc` is not available:
+
+```sh
+xcode-select --install
+```
+
+The launcher compiles `sugya.cpp` on first use and stores the compiler in a
+local `.sugyac-*` cache.
+
+## 2. Set up the project
+
+Open Terminal in this repository and make the launcher executable:
+
+```sh
+chmod +x sugya
+```
+
+Check that it can run:
+
+```sh
+./sugya run examples/hello.sugya
+```
+
+The expected output is:
+
+```text
+שלום עולם!
+120
+```
+
+The launcher finds `sugya.cpp` and `runtime.c` beside itself, so keep those
+three files together.
+
+## 3. Run a Sugya program
+
+The basic command is:
+
+```sh
+./sugya run path/to/file.sugya
+```
+
+For example:
+
+```sh
+./sugya run examples/concat.sugya
+```
+
+`run`:
+
+1. compiles the source to assembly
+2. links the assembly with `runtime.c`
+3. executes the resulting native program
+
+The generated executable is temporary. It is removed when the command ends.
+
+## 4. Create your first program
+
+Create `hello.sugya`:
+
+```text
+לשנא דארמית
+יהא שם ליהוי "עולם"
+תא שמע("שלום " צרף שם)
+```
+
+Run it:
+
+```sh
+./sugya run hello.sugya
+```
+
+Output:
+
+```text
+שלום עולם
+```
+
+The first line, `לשנא דארמית`, selects word syntax. It must appear exactly at
+the beginning of the file. Without that header, the compiler accepts the older
+classic syntax.
+
+## 5. Understand the basic language
+
+Sugya uses one statement per line. Indentation is optional.
+
+### Variables
+
+Declare a variable with `יהא` and assign it with `ליהוי`:
+
+```text
+יהא גיל ליהוי 35
+גיל ליהוי גיל אוסיף 1
+```
+
+Variables keep their inferred type. A variable cannot later change between
+integer and text.
+
+### Integers
+
+The word syntax uses:
+
+| Meaning | Word |
+|---|---|
+| add | אוסיף |
+| subtract or negate | בציר |
+| multiply | זימני |
+| divide | פליג |
+| remainder | שיורא |
+| equal | שוי |
+| not equal | שאני |
+| greater than | טפי |
+| less than | זוטר |
+| and | ובהדי |
+| or | או |
+| not | לא |
+
+Number words from zero to ten are:
+
+```text
+אפס חד תרין תלת ארבע חמש שית שבע תמני תשע עשר
+```
+
+Decimal digits are also accepted.
+
+### Text
+
+Text uses double quotes:
+
+```text
+יהא שמא ליהוי "אביי"
+```
+
+Use `צרף` to join text and integers:
+
+```text
+יהא גיל ליהוי 35
+תא שמע("גילי הוא " צרף גיל)
+```
+
+The result is a new UTF-8 string.
+
+### Printing
+
+Print an integer or text expression:
+
+```text
+תא שמע(12)
+תא שמע("שלמא עלמא")
+```
+
+Print the rest of a line literally with:
+
+```text
+תא שמע מילתא This text is printed as written
+```
+
+### Input
+
+Read a signed integer with `בעי()`:
+
+```text
+יהא מספר ליהוי בעי()
+תא שמע(מספר)
+```
+
+## 6. Conditions and loops
+
+### If and else
+
+```text
+אי מספר טפי 0 {
+    תא שמע("חיובי")
+} ואי לאו {
+    תא שמע("לא חיובי")
+}
+```
+
+The opening brace may be on the header or the next line.
+
+### While loop
+
+```text
+יהא נ ליהוי 0
+כל כמה ד נ זוטר 5 {
+    תא שמע(נ)
+    נ ליהוי נ אוסיף 1
+}
+```
+
+Inside a loop:
+
+- `זיל` starts the next iteration
+- `פוק` exits the loop
+
+See [examples/loops.sugya](examples/loops.sugya).
+
+## 7. Functions
+
+Declare a function with `מהלך`:
+
+```text
+מהלך חשב(א, ב) {
+    הדר א זימני ב
+}
+
+תא שמע(חשב(5, 3))
+```
+
+Functions:
+
+- accept up to six arguments
+- return an integer by default
+- may call themselves
+- may call functions declared later
+- have their own local variables
+
+Use `הדר` to return a value. Falling through an integer function returns zero.
+
+For typed parameters and returns, write the type before the name:
+
+```text
+מהלך אדם שכן(אדם א, מילתא שם) {
+    הדר אדם(שם, א.בית)
+}
+```
+
+Supported types are:
+
+- `מנינא` — integer
+- `מילתא` — text
+- a class name — object reference
+
+An untyped parameter or function is integer.
+
+See [examples/functions.sugya](examples/functions.sugya) and
+[examples/nested.sugya](examples/nested.sugya).
+
+## 8. Classes and objects
+
+Declare a class with `מינא`. Its typed fields define a positional constructor:
+
+```text
+מינא אדם(מילתא שמא, מנינא גיל) {
+    מהלך יוםהולדת() {
+        דידי.גיל ליהוי דידי.גיל אוסיף 1
+        הדר דידי.גיל
+    }
+
+    מהלך הצג() {
+        תא שמע(דידי.שמא צרף " בן " צרף דידי.גיל)
+    }
+}
+```
+
+Construct an instance:
+
+```text
+יהא א ליהוי אדם("אביי", 30)
+א.הצג()
+א.יוםהולדת()
+```
+
+`דידי` refers to the current instance.
+
+Object assignment creates a shared reference:
+
+```text
+יהא א ליהוי אדם("אביי", 30)
+יהא ב ליהוי א
+```
+
+`א` and `ב` refer to the same object. Changing one changes the other.
+
+The runtime automatically reference-counts strings and objects. A shared
+object is freed only after the last reference is released.
+
+See [examples/people.sugya](examples/people.sugya) and
+[examples/alias.sugya](examples/alias.sugya).
+
+### Current object limitations
+
+The current implementation supports:
+
+- classes
+- generated positional constructors
+- instance methods
+- public fields
+- shared object references
+- automatic reference counting
+- object fields and object arguments/returns with typed signatures
+
+The current implementation does not yet support:
+
+- custom constructors
+- inheritance
+- polymorphism
+- private fields
+- interfaces
+
+## 9. Use the launcher
+
+The `sugya` launcher has three modes.
+
+### Run
+
+```sh
+./sugya run file.sugya
+```
+
+Compile, link, and execute a program.
+
+### Generate assembly
+
+```sh
+./sugya asm file.sugya
+```
+
+Print the generated assembly to stdout.
+
+To save it:
+
+```sh
+./sugya asm file.sugya > file.s
+```
+
+### Build
+
+```sh
+./sugya build file.sugya
+```
+
+Create a native executable beside the source file. For `hello.sugya`, the
+output is `hello`.
+
+The build command refuses to overwrite an existing output.
+
+### Optimized output
+
+Add `-O` to `run`, `asm`, or `build`:
+
+```sh
+./sugya run file.sugya -O
+./sugya asm file.sugya -O
+./sugya build file.sugya -O
+```
+
+The optimizer performs simple peephole rewrites. Use the optimized command
+when testing generated code, but run the normal test suite as well.
+
+### Choose a target architecture
+
+The launcher normally builds for the host architecture. On macOS, you can
+select the other supported architecture:
+
+```sh
+SUGYA_ARCH=arm64 ./sugya run file.sugya
+SUGYA_ARCH=x86_64 ./sugya run file.sugya
+```
+
+The accepted target values are `arm64` and `x86_64`.
+
+## 10. Use the VS Code extension
+
+The repository includes a VS Code extension in
+[vscode-sugya](vscode-sugya).
+
+It provides:
+
+- `.sugya` language recognition
+- syntax highlighting
+- snippets
+- right-to-left editing
+- compiler diagnostics on save
+- run, build, check, and assembly commands
+
+To try it:
+
+1. Open the repository in VS Code.
+2. Run `Developer: Install Extension from Location...`.
+3. Select the `vscode-sugya` directory.
+4. Open a `.sugya` file.
+
+The extension looks for `./sugya` in the workspace. To use another launcher,
+set:
+
+```json
+{
+  "sugya.compilerPath": "/absolute/path/to/sugya"
+}
+```
+
+See [vscode-sugya/README.md](vscode-sugya/README.md) for all extension
+settings.
+
+## 11. Run the tests
+
+Run the default regression suite:
+
+```sh
+sh test.sh
+```
+
+Run the optimized suite:
+
+```sh
+OPT=-O sh test.sh
+```
+
+The tests compile temporary programs, link them with `runtime.c`, execute
+them, verify expected output, and check invalid programs for errors.
+
+## 12. Debug a program
+
+To inspect compiler errors, run the launcher directly:
+
+```sh
+./sugya asm file.sugya
+```
+
+Compiler errors include the source line:
+
+```text
+קשיא בשורה 12 — ...
+```
+
+To inspect reference-count behavior:
+
+```sh
+SUGYA_TRACE=1 ./sugya run examples/alias.sugya
+```
+
+Trace output is written to stderr and shows allocations, retains, releases,
+and final frees.
+
+## 13. Project files
+
+| File | Purpose |
+|---|---|
+| `sugya.cpp` | C++ compiler and assembly emitter |
+| `runtime.c` | Allocation, reference counting, text, input, and printing |
+| `sugya` | Shell launcher for run, asm, and build |
+| `test.sh` | Regression test suite |
+| `examples/` | Runnable language examples |
+| `tutorials/` | Lessons and tutorial source files |
+| `vscode-sugya/` | VS Code language extension |
+| `DEVELOPMENT.md` | Architecture and contributor guide |
+
+## 14. Next steps
+
+- Follow the [tutorials](tutorials/README.md).
+- Read [DEVELOPMENT.md](DEVELOPMENT.md) before changing the compiler.
+- Run both test commands after any language or runtime change.

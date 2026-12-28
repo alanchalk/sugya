@@ -1,0 +1,35 @@
+# Local compiler cache
+.sugyac*
+
+# Generated assembly and native build artifacts
+*.s
+*.o
+*.out
+*.exe
+*.dSYM/
+*.vsix
+
+# Native executables created by `sugya build`
+/alias
+/blocks
+/concat
+/divide
+/factorial
+/fish
+/functions
+/hello
+/loops
+/nested
+/operators
+/people
+/words
+examples/*
+!examples/*.sugya
+tutorials/examples/*
+!tutorials/examples/*.sugya
+
+# VS Code extension dependencies
+vscode-sugya/node_modules/
+
+# Common operating-system files
+.DS_Store

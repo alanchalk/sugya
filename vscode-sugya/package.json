@@ -1,0 +1,116 @@
+{
+  "name": "sugya-vscode",
+  "displayName": "Sugya",
+  "description": "Sugya language support for VS Code",
+  "version": "0.1.0",
+  "publisher": "sugya",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:sugya",
+    "onCommand:sugya.run",
+    "onCommand:sugya.asm",
+    "onCommand:sugya.build",
+    "onCommand:sugya.check"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "sugya",
+        "aliases": [
+          "Sugya",
+          "sugya"
+        ],
+        "extensions": [
+          ".sugya"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "sugya",
+        "scopeName": "source.sugya",
+        "path": "./syntaxes/sugya.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "sugya",
+        "path": "./snippets/sugya.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "sugya.run",
+        "title": "Sugya: Run Current File"
+      },
+      {
+        "command": "sugya.asm",
+        "title": "Sugya: Show Generated Assembly"
+      },
+      {
+        "command": "sugya.build",
+        "title": "Sugya: Build Current File"
+      },
+      {
+        "command": "sugya.check",
+        "title": "Sugya: Check Current File"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "sugya.run",
+          "when": "editorLangId == sugya"
+        },
+        {
+          "command": "sugya.asm",
+          "when": "editorLangId == sugya"
+        },
+        {
+          "command": "sugya.build",
+          "when": "editorLangId == sugya"
+        },
+        {
+          "command": "sugya.check",
+          "when": "editorLangId == sugya"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Sugya",
+      "properties": {
+        "sugya.compilerPath": {
+          "type": "string",
+          "default": "./sugya",
+          "description": "Path to the Sugya launcher. Relative paths are resolved from the workspace folder."
+        },
+        "sugya.optimized": {
+          "type": "boolean",
+          "default": false,
+          "description": "Pass -O to the Sugya compiler."
+        },
+        "sugya.checkOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Compile the current Sugya file on save and show compiler errors as diagnostics."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "[sugya]": {
+        "editor.rtl": true
+      }
+    }
+  },
+  "scripts": {
+    "check": "node --check extension.js"
+  },
+  "license": "MIT"
+}

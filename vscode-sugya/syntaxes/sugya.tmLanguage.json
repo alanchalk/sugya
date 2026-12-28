@@ -1,0 +1,184 @@
+{
+  "name": "Sugya",
+  "scopeName": "source.sugya",
+  "fileTypes": [
+    "sugya"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#declarations"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#constants"
+    },
+    {
+      "include": "#operators"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#calls"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.number-sign.sugya",
+          "match": "#.*$"
+        },
+        {
+          "name": "comment.line.word.sugya",
+          "match": "(?<![\\p{L}\\p{N}_])פירושא.*$"
+        }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.sugya",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.sugya",
+              "match": "\\\\."
+            }
+          ]
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "(מינא)(\\s+)([^\\s({]+)",
+          "captures": {
+            "1": {
+              "name": "storage.type.class.sugya"
+            },
+            "2": {
+              "name": "punctuation.whitespace.sugya"
+            },
+            "3": {
+              "name": "entity.name.type.class.sugya"
+            }
+          }
+        },
+        {
+          "match": "(מהלך|אמר)(\\s+)(רב)?(\\s*)([^\\s(]+)",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.sugya"
+            },
+            "3": {
+              "name": "keyword.other.legacy.sugya"
+            },
+            "5": {
+              "name": "entity.name.function.sugya"
+            }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.sugya",
+          "match": "(?<![\\p{L}\\p{N}_])(אי|ואי|לאו|כל|כמה|ד|פוק|זיל|הדר|הדרן)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.declaration.sugya",
+          "match": "(?<![\\p{L}\\p{N}_])(יהא|ליהוי|מינא|מהלך|אמר|רב)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "support.function.builtin.sugya",
+          "match": "(?<![\\p{L}\\p{N}_])(תא|שמע|בעי)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "variable.language.this.sugya",
+          "match": "(?<![\\p{L}\\p{N}_])דידי(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.control.header.sugya",
+          "match": "^\\s*לשנא דארמית\\s*$"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "storage.type.sugya",
+          "match": "(?<![\\p{L}\\p{N}_])(מילתא|מנינא)(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "constants": {
+      "patterns": [
+        {
+          "name": "constant.language.boolean.sugya",
+          "match": "(?<![\\p{L}\\p{N}_])(אין|לאו)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "constant.language.number-word.sugya",
+          "match": "(?<![\\p{L}\\p{N}_])(אפס|חד|תרין|תלת|ארבע|חמש|שית|שבע|תמני|תשע|עשר)(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.word.sugya",
+          "match": "(?<![\\p{L}\\p{N}_])(אוסיף|בציר|זימני|פליג|שיורא|שוי|שאני|טפי|זוטר|ובהדי|או|לא|צרף|פתח|סתום|ותו)(?![\\p{L}\\p{N}_])"
+        },
+        {
+          "name": "keyword.operator.symbol.sugya",
+          "match": "==|!=|>=|<=|&&|\\|\\||[+\\-*/%=!<>]"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.sugya",
+          "match": "(?<![\\p{L}\\p{N}_])-?[0-9]+(?![\\p{L}\\p{N}_])"
+        }
+      ]
+    },
+    "calls": {
+      "patterns": [
+        {
+          "match": "(\\.)(\\s*)([^\\s.(]+)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.sugya"
+            },
+            "3": {
+              "name": "entity.name.function.method.sugya"
+            }
+          }
+        },
+        {
+          "match": "(?<![\\p{L}\\p{N}_])([^\\s().]+)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.sugya"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

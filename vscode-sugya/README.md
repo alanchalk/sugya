@@ -1,0 +1,67 @@
+# Sugya VS Code Extension
+
+This extension adds Sugya language support to VS Code.
+
+## Features
+
+- Syntax highlighting for `.sugya` files
+- Word-mode and classic-mode keyword highlighting
+- Snippets for classes, functions, conditions, loops, and printing
+- Right-to-left editor direction for `.sugya` files
+- Compiler diagnostics on save
+- Commands to run, build, check, and inspect generated assembly
+- Optional `-O` compilation
+
+## Setup
+
+Open the Sugya project directory as your VS Code workspace. The extension
+looks for `./sugya` relative to the workspace root.
+
+If the launcher is elsewhere, set:
+
+```json
+{
+  "sugya.compilerPath": "/absolute/path/to/sugya"
+}
+```
+
+The launcher must be able to find `sugya.cpp` and `runtime.c` beside it.
+
+The extension sets `editor.rtl` to `true` only for the `sugya` language. If a
+workspace or user setting explicitly overrides it, that explicit setting wins.
+
+## Commands
+
+Use the command palette with a `.sugya` file active:
+
+- `Sugya: Run Current File`
+- `Sugya: Show Generated Assembly`
+- `Sugya: Build Current File`
+- `Sugya: Check Current File`
+
+Enable optimized compilation with:
+
+```json
+{
+  "sugya.optimized": true
+}
+```
+
+Diagnostics can be disabled with:
+
+```json
+{
+  "sugya.checkOnSave": false
+}
+```
+
+## Development
+
+From this directory:
+
+```sh
+npm run check
+```
+
+To try the extension, open the repository in VS Code, choose
+`Developer: Install Extension from Location...`, and select this directory.

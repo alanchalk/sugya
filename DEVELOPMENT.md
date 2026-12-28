@@ -1,0 +1,686 @@
+# Sugya Development Guide
+
+This document describes how to safely extend Sugya 0.7.2. It is intended for
+future contributors and for continuing development after the current
+compiler/runtime split has been established.
+
+The historical language reference remains in [Classic.md](Classic.md). The
+current language, object, string, and build behavior is described in
+[README.md](README.md).
+
+## 1. Development goals
+
+Sugya is intentionally small. Its implementation favors:
+
+- direct, readable code over generalized frameworks
+- a compact compiler with a small set of explicit phases
+- native x86-64 and ARM64 assembly output
+- static validation of types and declarations
+- explicit reference counting for strings and objects
+- regression tests that execute generated programs
+
+New work should preserve these properties unless the project deliberately
+changes its architecture.
+
+When adding a feature, prefer to make it:
+
+1. parseable by the existing lexer
+2. validated during the first pass
+3. emitted by the second pass
+4. covered by positive and negative tests
+5. documented in `README.md`
+
+## 2. Feature status
+
+The following matrix distinguishes current behavior from intended future
+work. A feature listed as "Planned" is not yet implemented unless its current
+behavior is explicitly described elsewhere in this guide.
+
+| Capability | Status | Current behavior or next step |
+|---|---|---|
+| Classes | ✅ | Declared with `מינא`; fields define the positional constructor. |
+| Constructors generated from fields | ✅ | Constructor arguments are positional and type checked. |
+| Instance methods | ✅ | Methods receive `דידי` as a borrowed object reference. |
+| Shared object references | ✅ | Assigning an object variable aliases the same mutable object. |
+| Automatic reference counting | ✅ | Strings and objects use the runtime `Value` reference count. |
+| Custom constructors | Planned | No custom constructor syntax or body exists yet. |
+| Objects inside objects | ✅ | Fields may hold objects of classes declared earlier. |
+| Inheritance | Planned | No base-class or subclass model exists. |
+| Polymorphism | Planned | Methods are resolved by the statically known class. |
+| Private and public properties | Planned | All current fields are public. |
+| Interfaces | Planned | No interface or capability contract exists. |
+| Arbitrary class names | ✅ | Identifier rules allow non-reserved UTF-8 names. |
+| Arbitrary property names | ✅ | Fields may use any valid, non-duplicate identifier. |
+| Arbitrary method names | ✅ | Methods may use any valid, non-reserved identifier. |
+| Multiple classes | ✅ | More than one class can be declared in one program. |
+| Multiple independent instances | ✅ | Separate constructor calls allocate separate objects. |
+| Objects as properties | ✅ | Chained access such as `א.בית.עיר` is supported. |
+| Objects as function arguments | ✅ | Parameters may be typed as text or a class. |
+| Returning objects from functions | ✅ | A return type precedes the function name. |
+
+The status matrix should be updated whenever a feature is implemented or
+when a planned feature's design changes.
+
+## 3. Repository map
+
+### Compiler
+
+`sugya.cpp` contains the complete compiler.
+
+The important pieces are:
+
+- `lexClassic()` — classic tokenization
+- `lex()` — word-mode translation and comments
+- `compile()` — first pass, signature collection, body splitting, and output
+- `statement()` — statement code generation
+- `expr()` — expression code generation
+- `callFunction()` — call setup and argument placement
+- `construct()` — object allocation and constructor field setup
+- `primary()` — operands and chains of fields and method calls
+- `fieldOffset()` — class field lookup
+- `cleanup()` — local reference release
+- `Target` — the interface between the compiler and a backend
+- `X86` and `Arm64` — the backends, each with its own `peephole()`
+
+Only the backends contain machine instructions. A new instruction sequence
+needs an operation in `Target` and an implementation in both backends.
+
+The compiler currently has one `Compiler` instance and uses maps/vectors to
+store declarations and generated state.
+
+### Runtime
+
+`runtime.c` contains operations that are difficult or unsafe to emit directly:
+
+- integer input
+- division errors
+- allocation
+- reference counting
+- UTF-8 string copying
+- string joining
+- printing
+
+The runtime is linked into every generated executable.
+
+### Launcher
+
+`sugya` is a shell launcher with three modes:
+
+- `run` — compile, link, and execute
+- `asm` — print generated assembly
+- `build` — create a native executable
+
+The launcher caches a compiled `sugya.cpp` executable in `.sugyac-<host>`.
+`SUGYA_ARCH` selects the output architecture and defaults to the host.
+
+### Tests
+
+`test.sh` compiles the compiler, generates temporary programs, links them,
+executes them, and checks stdout and error behavior.
+
+The test suite is both a language test and a compiler test. A change should
+normally be validated with both default and optimized compilation.
+
+### Examples and generated assembly
+
+The `.sugya` files are executable examples and test fixtures.
+
+Files named `*-mac.s` are generated Intel macOS assembly snapshots.
+Files named `*-mac-O.s` are optimized snapshots.
+
+Do not treat generated `.s` files as source of truth. The compiler and
+runtime are source of truth.
+
+## 4. Build and test workflow
+
+Compile the compiler directly:
+
+```sh
+c++ -std=c++17 sugya.cpp -o sugya-test
+```
+
+Generate assembly:
+
+```sh
+./sugya asm example.sugya
+./sugya asm example.sugya -O
+```
+
+Run a program:
+
+```sh
+./sugya run example.sugya
+./sugya run example.sugya -O
+```
+
+Run the full regression suite:
+
+```sh
+sh test.sh
+OPT=-O sh test.sh
+```
+
+On a Mac the suite also links every example for the other architecture. Set
+`ARCH=x86_64` on Apple silicon to run the x86-64 suite through Rosetta. The
+suite also runs on ARM64 Linux, for example in a container.
+
+The optimized suite is important because `peephole()` rewrites assembly
+text. A feature may compile correctly in default mode but fail after
+optimization.
+
+When debugging a generated program:
+
+```sh
+./sugya asm file.sugya > /tmp/file.s
+cc /tmp/file.s runtime.c -o /tmp/file
+/tmp/file
+```
+
+Use `SUGYA_TRACE=1` to inspect reference-count operations:
+
+```sh
+SUGYA_TRACE=1 ./sugya run alias.sugya
+```
+
+## 5. Compiler architecture
+
+### Phase 1: source collection
+
+`compile()` reads the source line by line and performs the first pass.
+
+It:
+
+- removes a UTF-8 BOM when present
+- detects the `לשנא דארמית` header
+- tokenizes each line
+- recognizes brace-based block syntax
+- collects class definitions
+- collects function signatures
+- separates function bodies from main-program statements
+- validates structural nesting
+
+The first pass intentionally does not emit code. It must know all function
+signatures before the second pass begins.
+
+### Phase 2: code generation
+
+The second pass calls `emit()` for:
+
+- the main program
+- every declared function
+
+Each emitted function has independent compiler state:
+
+- `slots` (byte offsets below the frame pointer)
+- `types`
+- `returned`
+- `code`
+
+The current function name is stored in `current`.
+
+The generated assembly is built in a temporary `code` stream and appended to
+the final output after the function's stack frame is known.
+
+### Expression model
+
+Every expression leaves its result in `RAX` or `X0`.
+
+The expression compiler uses:
+
+- `target.push()` to save an operand
+- `target.pop()` and related operations to restore one
+- `number()` to reject text in integer-only contexts
+- `target.runtime()` to call C runtime helpers with correct stack alignment
+
+The x86-64 backend tracks pending stack values in `depth`. Nested calls and expressions may
+temporarily leave values on the stack. The backend adjusts the stack before
+calls to preserve 16-byte alignment. On ARM64 each saved value takes 16 bytes,
+so the stack is always aligned.
+
+### Statement model
+
+`statement()` recognizes the current token sequence and emits instructions.
+
+It is responsible for:
+
+- declarations and assignments
+- printing
+- conditions and loops
+- break and continue
+- returns
+- object field assignments
+- method calls
+
+When extending the language, preserve the rule that one source statement is
+one line. A statement must consume every token or report an error.
+
+## 6. Type and declaration rules
+
+The compiler uses a small static type system.
+
+### Integer and text
+
+The `types` map records the type of each variable: `מנינא`, `מילתא` or a class
+name. `managed()` is true for text and objects, which are counted references.
+
+Variables cannot change type after declaration.
+
+Text expressions own one reference. A join or print consumes its inputs.
+The compiler must preserve ownership rules when changing expression behavior.
+
+### Objects
+
+The type of an object variable is its class name.
+
+An object assignment can only:
+
+- construct a new object of the declared class
+- alias an existing object of the same class
+- take the result of a call returning that class
+
+The compiler rejects object-to-integer or integer-to-object conversions.
+
+The `classes` map stores field names and field types. Field addresses are
+computed at compile time from the field order.
+
+Fields may only refer to classes declared earlier. This keeps the object graph
+acyclic, so reference counting cannot leak. Allowing self-referential classes
+requires both a null value and a plan for cycles.
+
+### Functions
+
+Functions store:
+
+- a generated label
+- an ordered list of typed arguments
+- a return type
+
+Owner classes are stored in `owners`. Untyped arguments and returns are
+integers. Signature types are checked after the first pass. Methods receive
+`דידי` as a borrowed object reference in the first argument register.
+
+The maximum argument count is six, including `דידי`, because the System V
+calling convention provides six argument registers. ARM64 has eight, but the
+limit is the same so that programs stay portable.
+
+A function returning a managed type must return on every path. `returned` and
+the `Block` fields track this. A return inside a loop does not count.
+
+### Declaration order
+
+The first pass discovers function signatures before emitting code, so later
+definitions can be called by earlier definitions.
+
+The current implementation intentionally rejects declarations inside blocks.
+Do not remove this restriction without considering stack-frame and lifetime
+behavior.
+
+## 7. Memory and ownership rules
+
+This is the most important area to preserve when changing the compiler.
+
+### Value layout
+
+Every allocated string and object starts with:
+
+```text
+offset 0: reference count
+offset 8: managed-field mask
+offset 16: first field or UTF-8 data
+```
+
+The runtime's `Value` layout must remain compatible with generated assembly.
+
+### Object field mask
+
+The constructor sets a bit mask where each bit indicates that a field contains
+a reference-counted text value or object.
+
+The runtime uses this mask to release those fields when the object reaches zero
+references.
+
+If a new reference-bearing field type is added, update:
+
+- the class field model
+- constructor mask generation
+- runtime field release behavior
+- assignment and cleanup code
+- tests for object destruction
+
+### Assignment rules
+
+For managed text or object assignment:
+
+1. retain the new value
+2. store the new value
+3. release the old value
+
+The compiler emits this sequence for managed variables and fields. An assigned
+expression already owns its reference, which covers the first step.
+
+The ordering is deliberate. Retain-before-release protects the case where the
+new and old values are the same object.
+
+### Calls
+
+- The callee owns its managed arguments and releases them in `cleanup()`.
+- The caller owns a managed result.
+- `דידי` is borrowed. `cleanup()` skips it.
+- A receiver held in a variable is borrowed directly. Any other receiver is
+  retained for the call, because the call may replace the field holding it.
+
+### Cleanup
+
+`cleanup()` releases local managed values at function exit.
+
+The return path must evaluate the return expression before cleanup. The
+compiler currently emits cleanup after evaluating `הדר`.
+
+Changing control-flow generation requires checking all paths:
+
+- normal fall-through
+- explicit return
+- loop break
+- loop continue
+- branch completion
+
+### Trace mode
+
+Set `SUGYA_TRACE=1` to verify:
+
+- allocations
+- retains
+- releases
+- final frees
+
+The trace output is useful for finding:
+
+- leaked values
+- premature frees
+- missing retains
+- aliasing mistakes
+
+## 8. Calling convention
+
+### x86-64
+
+Generated functions use the System V x86-64 ABI.
+
+Arguments are placed in:
+
+```text
+RDI
+RSI
+RDX
+RCX
+R8
+R9
+```
+
+Methods place the borrowed `דידי` receiver in `RDI`.
+
+The compiler currently saves incoming arguments into stack slots when the
+function starts:
+
+```text
+mov [rbp - 8], rdi
+mov [rbp - 16], rsi
+...
+```
+
+The stack frame is aligned to 16 bytes. `X86::call()` adds padding when `depth`
+is odd.
+
+### ARM64
+
+Arguments are placed in `X0` to `X5`. `X0` is also the result, so
+`resultArgument()` emits nothing. `X29` is the frame pointer. `X1`, `X2`, `X9`
+and `X10` are scratch registers. `X18` is reserved by Apple and must not be used.
+
+Apple passes variadic arguments on the stack, unlike other ARM64 systems.
+Generated code must therefore not call `printf`. It calls
+`sugya_print_number()` instead. Division checks are explicit, because `SDIV`
+does not trap.
+
+Do not change call alignment without testing:
+
+- nested calls
+- recursive calls
+- calls with an odd number of pending stack values
+- runtime calls from expressions
+- optimized assembly
+
+## 9. Adding a language feature
+
+Use the following checklist.
+
+### A. Define syntax
+
+Choose whether the feature belongs in:
+
+- classic syntax
+- word syntax
+- both
+
+Add any new word aliases to the `aliases` map in `lex()`.
+
+Update `identifier()` if the new word must be reserved.
+
+### B. Define semantics
+
+Specify:
+
+- accepted operands
+- result type
+- evaluation order
+- short-circuit behavior
+- ownership behavior
+- error behavior
+
+Do not infer semantics from existing operators without documenting the
+distinction.
+
+### C. Add parsing or recognition
+
+Add the token handling to:
+
+- `lexClassic()` or `lex()`
+- the first pass in `compile()`, if declarations or structural nesting change
+- `statement()` or `expr()`, if code generation changes
+
+If the feature introduces a block, update block collection and closing rules.
+
+### D. Emit assembly
+
+Add the generated instructions to `statement()` or `expr()`.
+
+Emit code through `target`, never directly. Keep expression results in the
+result register.
+
+Use `target.push()` and `target.pop()` for operands that must survive a nested
+expression or call.
+
+Use `target.runtime()` for C runtime calls.
+
+### E. Add errors
+
+Use `runtime_error()` with a clear Hebrew error message. The top-level
+`main()` reports:
+
+```text
+קשיא בשורה <line> — <message>
+```
+
+Errors should be detected at compile time when possible.
+
+For runtime failures, use a runtime helper and make the failure explicit.
+
+### F. Add tests
+
+Add positive tests to `test.sh`.
+
+Add negative tests for:
+
+- malformed syntax
+- invalid types
+- missing declarations
+- invalid field or method names
+- incorrect argument counts
+- runtime errors
+
+Run both:
+
+```sh
+sh test.sh
+OPT=-O sh test.sh
+```
+
+### G. Update documentation
+
+Update `README.md` for current language behavior.
+
+Update `Classic.md` only when a historical syntax reference is intentionally
+changed.
+
+Update this guide when architecture or contributor workflow changes.
+
+## 10. Adding a runtime operation
+
+Runtime operations should be added to `runtime.c` only when they are:
+
+- shared by generated programs
+- difficult to express in generated assembly
+- concerned with memory, input, errors, or UTF-8 data
+
+The generated compiler must call the runtime using the expected ABI.
+
+When adding a runtime function:
+
+1. declare its C signature clearly
+2. check integer overflow and allocation failure
+3. preserve the `Value` layout
+4. update generated calls in `sugya.cpp`
+5. add tests for success and failure
+6. document the behavior in `README.md`
+
+The runtime is currently single-threaded. Do not introduce concurrency
+assumptions without revisiting reference-counting and allocation behavior.
+
+## 11. Adding a class or object feature
+
+Object features are especially sensitive because they affect:
+
+- compile-time field types
+- constructor layout
+- reference counting
+- assignment
+- cleanup
+- method calls
+
+Before adding a feature, inspect:
+
+- `classes`
+- `types`
+- `owners`
+- `construct()`
+- `primary()`
+- `fieldOffset()`
+- `statement()` object assignment handling
+- `runtime.c` object release behavior
+
+Potential future features include:
+
+- inheritance
+- arrays or collections
+- object equality
+
+These features require a deliberate ownership and layout design. Do not add
+them by changing only `statement()` or only `runtime.c`.
+
+## 12. Known limitations
+
+The current implementation intentionally does not support:
+
+- self-referential classes
+- inheritance
+- arrays or collections
+- modules or imports
+- a separate intermediate representation
+- general optimization or register allocation
+- thread-safe reference counting
+- declarations inside blocks
+- a garbage collector
+
+The current implementation also has constraints that should be considered
+before broad refactoring:
+
+- one statement per source line
+- one source line per lexical statement
+- a maximum of 30 class fields
+- a maximum of six function parameters, including `דידי`
+- a fixed `Value` layout
+- fixed System V x86-64 and ARM64 calling conventions
+
+These limitations can be removed, but each removal should be treated as a
+design change rather than a local patch.
+
+## 13. Suggested future architecture
+
+The current compiler is a compact two-pass translator. A larger compiler
+would benefit from separating:
+
+- lexical analysis
+- syntax parsing
+- semantic analysis
+- intermediate representation
+- assembly generation
+- optimization
+
+The current code can be migrated incrementally.
+
+A reasonable sequence is:
+
+1. introduce explicit token and AST structures
+2. separate semantic type information from code generation
+3. create an intermediate representation for expressions and statements
+4. add a proper optimizer
+
+Do not create all of these layers at once. Preserve test behavior at each
+step.
+
+## 14. Review checklist
+
+Before submitting a change, verify:
+
+- [ ] Default compilation passes `sh test.sh`
+- [ ] Optimized compilation passes `OPT=-O sh test.sh`
+- [ ] New behavior has positive tests
+- [ ] Invalid behavior has negative tests
+- [ ] No reference-count leak or premature free is introduced
+- [ ] Text ownership remains explicit
+- [ ] Object aliases remain shared
+- [ ] New object construction remains separate
+- [ ] Nested calls preserve operand order
+- [ ] Stack alignment is preserved
+- [ ] Runtime calls use the correct ABI
+- [ ] Both backends implement the change
+- [ ] Error messages include a source line
+- [ ] `README.md` reflects current behavior
+- [ ] Generated `.s` snapshots are updated only when intentionally requested
+
+## 15. Safe refactoring principles
+
+When modifying `sugya.cpp`:
+
+- preserve expression result placement in the result register
+- preserve stack-depth accounting
+- preserve type information in `types`
+- preserve first-pass signature discovery
+- preserve function-local compiler state
+- preserve the exact `Value` layout
+- preserve source-line reporting
+- preserve classic syntax compatibility
+- preserve word-mode compatibility
+
+Prefer small, testable changes. A compiler rewrite is much less safe than
+incremental changes backed by the full test suite.
