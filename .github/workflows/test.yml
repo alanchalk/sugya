@@ -31,6 +31,7 @@ jobs:
       - run: sh test.sh
       - name: Launcher
         run: ./sugya run examples/hello.sugya $OPT
+      - run: sh test-cli.sh
 
   windows:
     if: inputs.platform == 'all' || inputs.platform == 'windows'

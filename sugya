@@ -1,17 +1,129 @@
 #!/bin/sh
 set -eu
-home=$(CDPATH= cd "$(dirname "$0")" && pwd)
+version=0.7.2
+# The VS Code extension recognizes the launcher by "build|run|asm" in this line.
+usage='Usage: sugya build|run|asm|check|new file.sugya [options]'
+
+fail() { echo "$*" >&2; exit 1; }
+misuse() { echo "$*" >&2; echo "$usage" >&2; echo "Try: sugya help" >&2; exit 1; }
+show_help() {
+    cat <<END
+$usage
+
+Commands:
+  run file.sugya        Compile and run a program
+  build file.sugya      Create a native executable
+  asm file.sugya        Print the generated assembly
+  check file.sugya...   Report errors without running anything
+  new file.sugya        Create a starter program
+  help                  Show this help
+  version               Show the version
+
+"sugya file.sugya" is short for "sugya run file.sugya".
+
+Options:
+  -O                    Optimize (run, build, asm, check)
+  -o, --output PATH     Where to write the result (build, asm)
+  -f, --force           Replace an existing output file (build, asm)
+  --arch ARCH           Target x86_64 or arm64 (run, build, asm, check)
+  -h, --help            Show this help
+  -V, --version         Show the version
+
+Environment:
+  SUGYA_ARCH            Default for --arch
+  SUGYA_TRACE=1         Print reference counting to stderr while running
+END
+}
+
+# Follow symbolic links, so that a link on the PATH still finds the sources.
+self=$0
+while [ -L "$self" ]; do
+    link=$(readlink "$self")
+    case $link in /*) self=$link;; *) self=$(dirname "$self")/$link;; esac
+done
+home=$(CDPATH= cd "$(dirname "$self")" && pwd -P)
+
+[ "$#" -gt 0 ] || misuse "Expected a command"
+case $1 in
+    run|build|asm|check|new) mode=$1; shift;;
+    help|-h|--help) show_help; exit;;
+    version|-V|--version) echo "sugya $version"; exit;;
+    *.sugya) mode=run;;
+    *) misuse "Unknown command: $1";;
+esac
+
 host=$(uname -m)
 arch=${SUGYA_ARCH:-$host}
+optimize='' output='' force=''
+# Move the file names behind the options: each argument is taken from the front,
+# and file names are put back at the end.
+left=$#
+literal=''
+while [ "$left" -gt 0 ]; do
+    arg=$1; shift; left=$((left-1))
+    if [ -n "$literal" ]; then set -- "$@" "$arg"; continue; fi
+    case $arg in
+        -O|--arch|--arch=*)
+            [ $mode != new ] || misuse "$arg does not apply to $mode";;
+        -o|--output|--output=*|-f|--force)
+            case $mode in build|asm) ;; *) misuse "$arg does not apply to $mode";; esac;;
+    esac
+    case $arg in
+        -o|--output|--arch)
+            [ "$left" -gt 0 ] && [ -n "$1" ] || misuse "$arg needs a value"
+            case $arg in --arch) arch=$1;; *) output=$1;; esac
+            shift; left=$((left-1));;
+        --arch=?*) arch=${arg#*=};;
+        --output=?*) output=${arg#*=};;
+        -O) optimize=-O;;
+        -f|--force) force=1;;
+        -h|--help) show_help; exit;;
+        --) literal=1;;
+        -*) misuse "Unknown option: $arg";;
+        *) set -- "$@" "$arg";;
+    esac
+done
+
+[ "$#" -gt 0 ] || misuse "Expected a .sugya file"
+[ $mode = check ] || [ "$#" -eq 1 ] || misuse "Expected one file, but got $#"
+for file; do
+    case $file in *.sugya) ;; *) fail "Expected .sugya file: $file";; esac
+done
+
+absolute() { case $1 in /*) printf '%s\n' "$1";; *) printf '%s\n' "$PWD/$1";; esac; }
+exists() { [ -e "$1" ] || [ -L "$1" ]; }
+
+if [ $mode = new ]; then
+    target=$(absolute "$1")
+    ! exists "$target" || fail "File already exists: $target"
+    cat > "$target" <<'END'
+לשנא דארמית
+יהא שם ליהוי "עולם"
+תא שמע("שלום " צרף שם)
+END
+    echo "$target"
+    exit
+fi
+
 case $arch in aarch64) arch=arm64;; esac
-case $arch in x86_64|arm64) ;; *) echo "Unsupported architecture: $arch" >&2; exit 1;; esac
+case $arch in x86_64|arm64) ;; *) fail "Unsupported architecture: $arch";; esac
 # Apple's cc can build for either architecture. Elsewhere it builds for the host.
 link() {
     if [ "$(uname -s)" = Darwin ]; then cc -arch "$arch" "$@"; else cc "$@"; fi
 }
-if [ "$#" -ne 2 ] && ! { [ "$#" -eq 3 ] && [ "$3" = "-O" ]; }; then echo "Usage: ./sugya build|run|asm file.sugya [-O]" >&2; exit 1; fi
-case $2 in /*) src=$2;; *) src=$PWD/$2;; esac
-case "$src" in *.sugya) ;; *) echo "Expected .sugya file" >&2; exit 1;; esac
+
+src=$(absolute "$1")
+target=$output
+[ $mode != build ] || target=${output:-${src%.sugya}}
+if [ -n "$target" ]; then
+    target=$(absolute "$target")
+    [ ! -d "$target" ] || fail "Output is a directory: $target"
+    [ ! "$target" -ef "$src" ] || fail "Output would replace the source: $src"
+    if [ -z "$force" ] && exists "$target"; then
+        fail "Output already exists: $target. Move it first, or use --force."
+    fi
+fi
+
 dir=$(mktemp -d "${TMPDIR:-/tmp}/sugya.XXXXXXXX")
 trap 'rm -rf "$dir"' EXIT
 # A checkout may be shared between systems, as with a container.
@@ -20,18 +132,32 @@ if [ ! -x "$compiler" ] || [ "$home/sugya.cpp" -nt "$compiler" ]; then
     c++ -std=c++17 -O2 "$home/sugya.cpp" -o "$dir/compiler"
     mv "$dir/compiler" "$compiler"
 fi
-"$compiler" "$src" ${3:+"$3"} --arch "$arch" > "$dir/out.s"
-case $1 in
-    asm) cat "$dir/out.s";;
+compile() {
+    [ -f "$1" ] || { echo "Cannot open $1" >&2; return 1; }
+    "$compiler" "$1" $optimize --arch "$arch" > "$dir/out.s"
+}
+
+if [ $mode = check ]; then
+    status=0
+    for file; do
+        if compile "$(absolute "$file")" 2> "$dir/error"; then
+            echo "$file: ok"
+        else
+            status=1
+            { printf '%s: ' "$file"; cat "$dir/error"; } >&2
+        fi
+    done
+    exit $status
+fi
+
+compile "$src"
+case $mode in
+    asm)
+        if [ -n "$target" ]; then mv -f "$dir/out.s" "$target"; echo "$target"
+        else cat "$dir/out.s"; fi;;
     run) link "$dir/out.s" "$home/runtime.c" -o "$dir/program"; "$dir/program";;
     build)
-        target=${src%.sugya}
-        if [ -e "$target" ] || [ -L "$target" ]; then
-            echo "Output already exists: $target. Move it first or use run." >&2
-            exit 1
-        fi
         link "$dir/out.s" "$home/runtime.c" -o "$dir/program"
-        mv "$dir/program" "$target"
+        mv -f "$dir/program" "$target"
         echo "$target";;
-    *) echo "Expected build, run or asm" >&2; exit 1;;
 esac

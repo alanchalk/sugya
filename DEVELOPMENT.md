@@ -109,11 +109,17 @@ The runtime is linked into every generated executable.
 
 ### Launcher
 
-`sugya` is a shell launcher with three modes:
+`sugya` is a shell launcher. Its main commands are:
 
 - `run` — compile, link, and execute
 - `asm` — print generated assembly
 - `build` — create a native executable
+- `check` — compile only, and report errors
+- `new` — create a starter program
+
+`sugya.cmd`, the Windows launcher, has only the first three. The VS Code
+extension recognizes a launcher by the `build|run|asm` in its usage line, so
+keep that text. Test launcher changes with `sh test-cli.sh`.
 
 The launcher caches a compiled `sugya.cpp` executable in `.sugyac-<system>-<host>`.
 `SUGYA_ARCH` selects the output architecture and defaults to the host.
