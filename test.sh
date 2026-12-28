@@ -10,6 +10,8 @@ case $(uname -s) in
     MINGW*|MSYS*)
         platform=windows
         d=$(cygpath -m "$d")
+        # Paths are native from here on, so Git Bash must not rewrite arguments.
+        export MSYS2_ARG_CONV_EXCL='*'
         cl -nologo -std:c++17 -utf-8 -EHsc "-Fo$d/sugya.obj" "-Fe$d/sugya.exe" sugya.cpp >&2
         cl -nologo -c -TC -utf-8 "-Fo$d/runtime.obj" runtime.c >&2;;
     *) platform=native; c++ -std=c++17 sugya.cpp -o "$d/sugya";;
