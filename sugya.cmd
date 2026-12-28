@@ -1,96 +1,92 @@
 @echo off
-setlocal EnableExtensions
-
+setlocal EnableExtensions DisableDelayedExpansion
 set "home=%~dp0"
-if "%home:~-1%"=="\" set "home=%home:~0,-1%"
 
-if "%~1"=="" goto usage
-if /I "%~1"=="run" goto valid_mode
-if /I "%~1"=="asm" goto valid_mode
-if /I "%~1"=="build" goto valid_mode
-goto usage
-
-:valid_mode
+set "mode="
+if /I "%~1"=="run" set "mode=run"
+if /I "%~1"=="asm" set "mode=asm"
+if /I "%~1"=="build" set "mode=build"
+if not defined mode goto usage
 if "%~2"=="" goto usage
-set "source=%~f2"
-set "target=%~dpn2"
-if /I not "%~x2"==".sugya" (
-    echo Expected .sugya file 1>&2
-    exit /b 1
-)
-if not exist "%source%" (
-    echo Cannot open "%source%" 1>&2
-    exit /b 1
-)
-
 set "optimize="
 if /I "%~3"=="-O" set "optimize=-O"
-if not "%~3"=="" if /I not "%~3"=="-O" goto usage
+if not "%~3"=="" if not defined optimize goto usage
 if not "%~4"=="" goto usage
 
+set "source=%~f2"
+set "target=%~dpn2.exe"
+if /I not "%~x2"==".sugya" goto not_sugya
+if not exist "%source%" goto no_source
+if "%mode%"=="build" if exist "%target%" goto exists
+
 where cl >nul 2>nul
-if errorlevel 1 (
-    echo Run this command from an x64 Native Tools Command Prompt for Visual Studio. 1>&2
-    exit /b 1
-)
+if errorlevel 1 goto no_tools
 where ml64 >nul 2>nul
-if errorlevel 1 (
-    echo ml64.exe was not found. Install the x64 Visual C++ build tools. 1>&2
-    exit /b 1
-)
+if errorlevel 1 goto no_tools
 
-set "tmp=%TEMP%\sugya-%RANDOM%-%RANDOM%"
-mkdir "%tmp%" >nul 2>nul
-if errorlevel 1 (
-    echo Cannot create temporary directory 1>&2
-    exit /b 1
-)
+set "work=%TEMP%\sugya-%RANDOM%-%RANDOM%"
+mkdir "%work%"
+if errorlevel 1 exit /b 1
+set "status=1"
+set "log=%work%\log.txt"
 
-pushd "%tmp%"
-cl /nologo /std:c++17 /EHsc /Fo:"%tmp%\sugya.obj" /Fe:"%tmp%\sugyac.exe" "%home%\sugya.cpp"
-if errorlevel 1 goto failed
+rem The tools print file names even on success, so show their output only on failure.
+cl /nologo /std:c++17 /utf-8 /O2 /EHsc /Fo"%work%\sugyac.obj" /Fe"%work%\sugyac.exe" "%home%sugya.cpp" >"%log%" 2>&1
+if errorlevel 1 goto tool_failed
 
-"%tmp%\sugyac.exe" "%source%" %optimize% --platform windows --arch x86_64 > "%tmp%\out.asm"
-if errorlevel 1 goto failed
+rem A fixed name keeps paths outside the ANSI code page away from the compiler.
+copy /Y "%source%" "%work%\source.sugya" >nul
+if errorlevel 1 goto finish
+"%work%\sugyac.exe" "%work%\source.sugya" %optimize% --platform windows --arch x86_64 >"%work%\out.asm"
+if errorlevel 1 goto finish
+if "%mode%"=="asm" goto show
 
-if /I "%~1"=="asm" (
-    type "%tmp%\out.asm"
-    popd
-    rd /s /q "%tmp%"
-    exit /b 0
-)
+cl /nologo /c /TC /utf-8 /O2 /Fo"%work%\runtime.obj" "%home%runtime.c" >"%log%" 2>&1
+if errorlevel 1 goto tool_failed
+ml64 /nologo /c /Fo "%work%\program.obj" "%work%\out.asm" >"%log%" 2>&1
+if errorlevel 1 goto tool_failed
+cl /nologo /Fe"%work%\program.exe" "%work%\program.obj" "%work%\runtime.obj" >"%log%" 2>&1
+if errorlevel 1 goto tool_failed
+if "%mode%"=="build" goto install
 
-cl /nologo /c /TC /Fo:"%tmp%\runtime.obj" "%home%\runtime.c"
-if errorlevel 1 goto failed
+"%work%\program.exe"
+set "status=%ERRORLEVEL%"
+goto finish
 
-ml64 /nologo /c /Fo:"%tmp%\program.obj" "%tmp%\out.asm"
-if errorlevel 1 goto failed
+:show
+type "%work%\out.asm"
+set "status=0"
+goto finish
 
-cl /nologo /Fe:"%tmp%\program.exe" "%tmp%\program.obj" "%tmp%\runtime.obj"
-if errorlevel 1 goto failed
+:install
+move "%work%\program.exe" "%target%" >nul
+if errorlevel 1 goto finish
+for %%F in ("%target%") do echo %%~fF
+set "status=0"
+goto finish
 
-if /I "%~1"=="run" (
-    "%tmp%\program.exe"
-    set "status=%ERRORLEVEL%"
-    popd
-    rd /s /q "%tmp%"
-    exit /b %status%
-)
+:tool_failed
+type "%log%" 1>&2
 
-if exist "%target%.exe" (
-    echo Output already exists: "%target%.exe". Move it first. 1>&2
-    goto failed
-)
-move /Y "%tmp%\program.exe" "%target%.exe" >nul
-if errorlevel 1 goto failed
-echo %target%.exe
-popd
-rd /s /q "%tmp%"
-exit /b 0
+:finish
+rd /s /q "%work%" 2>nul
+exit /b %status%
 
-:failed
-popd
-rd /s /q "%tmp%"
+:not_sugya
+echo Expected .sugya file 1>&2
+exit /b 1
+
+:no_source
+echo Cannot open "%source%" 1>&2
+exit /b 1
+
+:exists
+echo Output already exists: "%target%". Move it first or use run. 1>&2
+exit /b 1
+
+:no_tools
+echo cl.exe and ml64.exe are required. 1>&2
+echo Run this command from an x64 Native Tools Command Prompt for Visual Studio. 1>&2
 exit /b 1
 
 :usage

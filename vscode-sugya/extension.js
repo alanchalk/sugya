@@ -5,7 +5,12 @@ const { execFile } = require("child_process");
 
 const DIAGNOSTIC_SOURCE = "Sugya";
 
+const WINDOWS = process.platform === "win32";
+
 function shellQuote(value) {
+  if (WINDOWS) {
+    return `"${value}"`;
+  }
   return `'${String(value).replace(/'/g, `'\"'\"'`)}'`;
 }
 
@@ -15,9 +20,13 @@ function workspaceRoot(document) {
 }
 
 async function resolveCompiler(document, extensionPath) {
-  const configured = vscode.workspace
+  let configured = vscode.workspace
     .getConfiguration("sugya")
     .get("compilerPath", "./sugya");
+  // The Windows launcher sits beside the shell launcher.
+  if (WINDOWS && !path.extname(configured)) {
+    configured += ".cmd";
+  }
 
   const candidates = [];
   if (path.isAbsolute(configured)) {
@@ -57,12 +66,17 @@ function compilerArguments(mode, document, optimized) {
 function runCompiler(compilerPath, mode, document, optimized) {
   const cwd = workspaceRoot(document);
   const args = compilerArguments(mode, document, optimized);
+  // cmd /s strips the outer quotes and keeps the ones around each argument.
+  const [program, programArgs] = WINDOWS
+    ? ["cmd.exe", ["/d", "/s", "/c", `"${[compilerPath, ...args].map(shellQuote).join(" ")}"`]]
+    : ["bash", [compilerPath, ...args]];
   return new Promise((resolve) => {
     execFile(
-      "bash",
-      [compilerPath, ...args],
+      program,
+      programArgs,
       {
         cwd,
+        windowsVerbatimArguments: WINDOWS,
         maxBuffer: 5 * 1024 * 1024
       },
       (error, stdout, stderr) => {
@@ -130,13 +144,15 @@ async function checkDocument(document, compilerPath, diagnostics) {
       diagnostics.set(document.uri, [diagnostic]);
       return [diagnostic];
     }
+    throw new Error(compilerError(result));
   }
   return [];
 }
 
 function terminalCommand(compilerPath, mode, document, optimized) {
   const args = compilerArguments(mode, document, optimized);
-  return `bash ${shellQuote(compilerPath)} ${args.map(shellQuote).join(" ")}`;
+  const command = [compilerPath, ...args].map(shellQuote).join(" ");
+  return WINDOWS ? command : `bash ${command}`;
 }
 
 async function getCompilerAndDocument(context) {
@@ -158,7 +174,8 @@ function activate(context) {
       const optimized = config.get("optimized", false);
       const terminal = vscode.window.createTerminal({
         name: "Sugya",
-        cwd: workspaceRoot(document)
+        cwd: workspaceRoot(document),
+        shellPath: WINDOWS ? "cmd.exe" : undefined
       });
       terminal.sendText(
         terminalCommand(compilerPath, mode, document, optimized)

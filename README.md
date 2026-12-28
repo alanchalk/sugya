@@ -123,9 +123,8 @@ sugya.cmd build examples\hello.sugya
 sugya.cmd run examples\hello.sugya -O
 ```
 
-`build` creates `examples\hello.exe`. The `-O` option is accepted by the
-Windows backend; the current Windows backend emits native MASM without
-peephole optimization.
+`build` creates `examples\hello.exe`. `run` returns the exit status of the
+program.
 
 ## 4. Create your first program
 
@@ -463,6 +462,9 @@ set:
 }
 ```
 
+On Windows the extension uses `sugya.cmd`. Start VS Code from an x64 Native
+Tools Command Prompt so that `cl` and `ml64` are available.
+
 See [vscode-sugya/README.md](vscode-sugya/README.md) for all extension
 settings.
 
@@ -479,6 +481,9 @@ Run the optimized suite:
 ```sh
 OPT=-O sh test.sh
 ```
+
+On Windows, start Git Bash from an x64 Native Tools Command Prompt and run the
+same commands. The suite then uses `cl` and `ml64`.
 
 The tests compile temporary programs, link them with `runtime.c`, execute
 them, verify expected output, and check invalid programs for errors.

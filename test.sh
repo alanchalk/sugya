@@ -1,20 +1,35 @@
 #!/bin/sh
 set -eu
+cd "$(dirname "$0")"
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
-c++ -std=c++17 sugya.cpp -o "$d/sugya"
 arch=${ARCH:-$(uname -m)}
 case $arch in aarch64) arch=arm64;; esac
+# On Windows, run this from Git Bash with cl and ml64 on the PATH.
+case $(uname -s) in
+    MINGW*|MSYS*)
+        platform=windows
+        d=$(cygpath -m "$d")
+        cl -nologo -std:c++17 -utf-8 -EHsc "-Fo$d/sugya.obj" "-Fe$d/sugya.exe" sugya.cpp >&2
+        cl -nologo -c -TC -utf-8 "-Fo$d/runtime.obj" runtime.c >&2;;
+    *) platform=native; c++ -std=c++17 sugya.cpp -o "$d/sugya";;
+esac
 link() {
-    if [ "$(uname -s)" = Darwin ]; then cc -arch "$1" "$2" runtime.c -o "$3"
+    if [ $platform = windows ]; then
+        ml64 -nologo -c -Fo "$3.obj" "$2" >&2
+        cl -nologo "-Fe$3.exe" "$3.obj" "$d/runtime.obj" >&2
+    elif [ "$(uname -s)" = Darwin ]; then cc -arch "$1" "$2" runtime.c -o "$3"
     else cc "$2" runtime.c -o "$3"; fi
 }
 run() {
-    "$d/sugya" "$1" ${OPT:-} --arch "$arch" > "$d/program.s"
+    "$d/sugya" "$1" ${OPT:-} --platform $platform --arch "$arch" > "$d/program.s"
     link "$arch" "$d/program.s" "$d/program"
-    "$d/program"
+    status=0
+    "$d/program" > "$d/output" || status=$?
+    tr -d '\r' < "$d/output"
+    return $status
 }
-test "$(run factorial.sugya)" = 120
+test "$(run examples/factorial.sugya)" = 120
 cat > "$d/check" <<'END'
 יהא א = -2
 כל כמה ד א < 2
@@ -32,7 +47,7 @@ for bad in 'תא שמע(חסר)' 'אי 1 == 1' 'יהא א = (2' 'הדרן'; do
     if "$d/sugya" "$d/check" 2>"$d/error"; then exit 1; fi
     grep -q קשיא "$d/error"
 done
-test "$(run functions.sugya)" = '30
+test "$(run examples/functions.sugya)" = '30
 120'
 cat > "$d/check" <<'END'
 תא שמע(ח(ח(2,3),ח(4,7)))
@@ -41,9 +56,9 @@ cat > "$d/check" <<'END'
 הדרן
 END
 test "$(run "$d/check")" = 2
-test "$(run hello.sugya)" = 'שלום עולם!
+test "$(run examples/hello.sugya)" = 'שלום עולם!
 120'
-test "$(run loops.sugya)" = '1
+test "$(run examples/loops.sugya)" = '1
 3
 4'
 echo 'תא שמע("100% #")' > "$d/text"
@@ -64,24 +79,24 @@ test "$(echo 4 | run "$d/check")" = '-3
 1
 1
 8'
-test "$(printf '17\n5\n' | run divide.sugya | tail -2)" = '3
+test "$(printf '17\n5\n' | run examples/divide.sugya | tail -2)" = '3
 2'
-test "$(printf '17\n0\n' | run divide.sugya | tail -1)" = 'אין לחלק באפס'
+test "$(printf '17\n0\n' | run examples/divide.sugya | tail -1)" = 'אין לחלק באפס'
 for expr in '1 / 0' 'בעי()' '(-9223372036854775807 - 1) / -1'; do
     echo "תא שמע($expr)" > "$d/check"
     if echo abc | run "$d/check" 2>"$d/error"; then exit 1; fi
     grep -q קשיא "$d/error"
 done
-test "$(run words.sugya)" = 'שלמא עלמא
+test "$(run examples/words.sugya)" = 'שלמא עלמא
 120'
-test "$(run operators.sugya)" = '5
+test "$(run examples/operators.sugya)" = '5
 1
 1
 1
 1
 0
 פירושא זימני'
-test "$(run concat.sugya)" = 'שלמא אביי
+test "$(run examples/concat.sugya)" = 'שלמא אביי
 גילי הוא 35
 אביי אמר לרבא'
 cat > "$d/check" <<'END'
@@ -111,22 +126,22 @@ for bad in 'תא שמע("a" * 2)' 'יהא א = "x" + 1' 'תא שמע("a" == 1)';
     if "$d/sugya" "$d/check" 2>"$d/error"; then exit 1; fi
     grep -q קשיא "$d/error"
 done
-test "$(run people.sugya)" = 'אביי בן 30
+test "$(run examples/people.sugya)" = 'אביי בן 30
 אביי בן 31
 רבא בן 40'
-test "$(run alias.sugya)" = 'אב
+test "$(run examples/alias.sugya)" = 'אב
 12
 12
 3'
 for bad in 'יהא א ליהוי כלי("א")' 'יהא א ליהוי כלי(3, 1)' 'א.ערך ליהוי "א"' 'א.חסר()'; do
-    cat alias.sugya > "$d/check"
+    cat examples/alias.sugya > "$d/check"
     echo "$bad" | sed 's/יהא א/יהא ד/' >> "$d/check"
     if "$d/sugya" "$d/check" 2>"$d/error"; then exit 1; fi
     grep -q קשיא "$d/error"
 done
-sed "s/מהלך/אמר רב/g" people.sugya > "$d/legacy"
-test "$(run "$d/legacy")" = "$(run people.sugya)"
-test "$(run blocks.sugya)" = '3
+sed "s/מהלך/אמר רב/g" examples/people.sugya > "$d/legacy"
+test "$(run "$d/legacy")" = "$(run examples/people.sugya)"
+test "$(run examples/blocks.sugya)" = '3
 2
 אחרון'
 cat > "$d/check" <<'END'
@@ -148,10 +163,11 @@ for bad in 'אי 1 {' '}' 'אי 1 { הדרן }' 'אי 1 { אי 2 }' 'אי 1 {} �
 done
 # Every allocation must be freed exactly once.
 balanced() {
-    SUGYA_TRACE=1 "$d/program" 2>"$d/trace" >/dev/null
+    SUGYA_TRACE=1 "$d/program" 2>"$d/output" >/dev/null
+    tr -d '\r' < "$d/output" > "$d/trace"
     test "$(grep -c '^new' "$d/trace")" = "$(grep -c '^release.* refs=0$' "$d/trace")"
 }
-test "$(run nested.sugya)" = 'רבא גר בפומבדיתא
+test "$(run examples/nested.sugya)" = 'רבא גר בפומבדיתא
 אביי גר במחוזא
 אביי גר במחוזא
 רבא גר בסורא 7'
@@ -247,6 +263,36 @@ done <<'END'
 מהלך חסר רע() { הדר 5 }
 מהלך רע(חסר א) { הדר 5 }
 END
+# Odd and even argument counts, at both stack parities, calling into the runtime.
+cat > "$d/check" <<'END'
+לשנא דארמית
+מהלך חמש_(א, מילתא ב, ג, ד, מילתא ה) {
+    תא שמע(א צרף ב צרף ג צרף ד צרף ה)
+    הדר ד
+}
+מהלך שש_(א, ב, ג, ד, ה, ו) {
+    תא שמע(א צרף ב צרף ג צרף ד צרף ה צרף ו)
+    הדר ו
+}
+תא שמע(חמש_(1, "ב", 3, 4, "ה"))
+תא שמע(1 אוסיף חמש_(1, "ב", 3, 4, "ה"))
+תא שמע(שש_(1, 2, 3, 4, 5, 6))
+תא שמע(1 אוסיף שש_(1, 2, 3, 4, 5, חמש_(1, "", 3, 4, "")))
+END
+test "$(run "$d/check")" = '1ב34ה
+4
+1ב34ה
+5
+123456
+6
+134
+123454
+5'
+balanced
+# Text longer than an assembler line.
+long=$(printf '%0600d' 7)
+echo "תא שמע(\"$long\")" > "$d/check"
+test "$(run "$d/check")" = "$long"
 # Many variables and arguments, wide constants and nested operands.
 {
     echo 'מהלך ש(א,ב,ג,ד,ה,ו)'
@@ -283,10 +329,10 @@ test "$(run "$d/check")" = '1558
 # The other architecture cannot always run here, but Apple tools can link it.
 if [ "$(uname -s)" = Darwin ]; then
     case $arch in arm64) other=x86_64;; *) other=arm64;; esac
-    for f in *.sugya "$d/check"; do
+    for f in examples/*.sugya tutorials/examples/*.sugya "$d/check"; do
         "$d/sugya" "$f" ${OPT:-} --arch $other > "$d/other.s"
         link $other "$d/other.s" "$d/other"
     done
 fi
-if "$d/sugya" hello.sugya --arch vax >/dev/null 2>&1; then exit 1; fi
-echo "Passed $arch ${OPT:-default}"
+if "$d/sugya" examples/hello.sugya --arch vax >/dev/null 2>&1; then exit 1; fi
+echo "Passed $platform $arch ${OPT:-default}"

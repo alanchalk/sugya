@@ -5,7 +5,28 @@
 #include <string.h>
 #include <stddef.h>
 
+// Text is UTF-8. A Windows console needs to be told, and is restored at exit.
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+static UINT previous_page;
+static void restore_console(void) {
+    fflush(stdout);
+    SetConsoleOutputCP(previous_page);
+}
+static void utf8_console(void) {
+    static int ready;
+    if(ready) return;
+    ready=1;
+    previous_page=GetConsoleOutputCP();
+    if(previous_page && SetConsoleOutputCP(CP_UTF8)) atexit(restore_console);
+}
+#else
+static void utf8_console(void) {}
+#endif
+
 void sugya_div_error(void) {
+    utf8_console();
     fputs("קשיא: חלוקה באפס או גלישה בחלוקה\n", stderr);
     exit(1);
 }
@@ -21,6 +42,7 @@ long long sugya_read(void) {
             if (!*end) return n;
         }
     }
+    utf8_console();
     fputs("קשיא: נדרש מספר שלם\n",stderr);
     exit(1);
 }
@@ -74,7 +96,7 @@ Value *sugya_join(intptr_t a,intptr_t b,int flags) {
     if(flags&2) sugya_release((Value*)b);
     return v;
 }
-void sugya_print(Value *v){puts(data(v));sugya_release(v);}
+void sugya_print(Value *v){utf8_console();puts(data(v));sugya_release(v);}
 
-// Used by the ARM64 backend, where variadic calls differ between systems.
+// Used by the ARM64 and Windows backends, since variadic calls differ between systems.
 void sugya_print_number(long long n){printf("%lld\n",n);}

@@ -1,5 +1,11 @@
-// Sugya 0.7.2 — two-pass compiler for x86-64 (Intel syntax, System V) and ARM64.
+// Sugya 0.7.2 — two-pass compiler for x86-64 (System V and Windows) and ARM64.
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
 #include <iostream>
+#include <string>
 #include <sstream>
 #include <fstream>
 #include <map>
@@ -160,7 +166,8 @@ struct X86: Target {
         string row;
         bool dead=false;
         while (getline(in,row)) {
-            if (!row.empty() && row.back()==':') dead=false;
+            // MASM marks procedures with PROC and ENDP instead of a label.
+            if (!row.empty() && (row.back()==':' || row[0]!=' ')) dead=false;
             if (dead) continue;
             if (row=="  sub rsp, 0") continue;
             if (row.rfind("  pop ",0)==0 && !out.empty() && out.back()=="  push rax") {
@@ -211,7 +218,8 @@ struct WindowsX86: X86 {
     void line(int n) override { code<<"  ; line "<<n<<"\n"; }
     void prepareCall(size_t count) override {
         size_t stackArguments=count>4?count-4:0;
-        callReserve=32+8*stackArguments+(depth%2?8:0);
+        // Both the saved values and the stack arguments affect alignment.
+        callReserve=32+8*(stackArguments+(depth+stackArguments)%2);
         callArguments=8*count;
         code<<"  mov r11, rsp\n  sub rsp, "<<callReserve<<"\n";
     }
@@ -228,7 +236,6 @@ struct WindowsX86: X86 {
     void call(string label) override {
         int reserve=callReserve;
         if(!reserve) reserve=32+(depth%2?8:0);
-        else code<<"  ; call frame already reserved\n";
         if(!callReserve) code<<"  sub rsp, "<<reserve<<"\n";
         code<<"  call "<<label<<"\n";
         code<<"  add rsp, "<<reserve<<"\n";
@@ -281,8 +288,13 @@ struct WindowsX86: X86 {
         if(remainder) code<<"  mov rax, rdx\n";
     }
     string function(string label,int variables) override {
-        return label+" PROC\n  push rbp\n  mov rbp, rsp\n  sub rsp, "
-            +to_string(16*((variables+1)/2))+"\n"+code.str()
+        // Windows commits stack pages in order, so touch each page of a large frame.
+        // Argument registers must survive, and flags need not.
+        string frame;
+        int bytes=16*((variables+1)/2);
+        for(;bytes>=4096;bytes-=4096) frame+="  sub rsp, 4096\n  test qword ptr [rsp], rsp\n";
+        return label+" PROC\n  push rbp\n  mov rbp, rsp\n"+frame+"  sub rsp, "
+            +to_string(bytes)+"\n"+code.str()
             +"  xor eax, eax\n  leave\n  ret\n"+label+" ENDP\n";
     }
     string header() override {
@@ -297,21 +309,18 @@ struct WindowsX86: X86 {
             "EXTERN sugya_div_error:PROC\n"
             "EXTERN sugya_print_number:PROC\n";
     }
-    string footer() override { return ".data\nLfmt db \"%lld\",0\n"; }
+    string footer() override { return ".data\n"; }
     string literal(string label,string bytes) override {
         ostringstream result;
-        result<<label<<":\n  db ";
-        for(size_t i=0;i<bytes.size();++i) {
-            if(i) result<<",";
-            result<<int((unsigned char)bytes[i]);
-        }
-        if(bytes.empty()) result<<"0\n";
-        else result<<",0\n";
+        result<<label;
+        // MASM limits a line to 512 characters.
+        for(size_t i=0;i<bytes.size();++i)
+            result<<(i%16?",":i?"\n  db ":" db ")<<int((unsigned char)bytes[i]);
+        result<<(bytes.empty()?" db 0\n":"\n  db 0\n");
         return result.str();
     }
     string note() override { return ""; }
-    string end() override { return "END main\n"; }
-    string peephole(string input) override { return input; }
+    string end() override { return "END\n"; }
 };
 
 // Apple silicon, and any AAPCS64 system. X0 is both the result and the first
@@ -1027,6 +1036,14 @@ struct Compiler {
 };
 
 int main(int argc,char** argv) {
+#ifdef _WIN32
+    // Show Hebrew error messages, and leave the console as it was.
+    struct Utf8Console {
+        UINT previous=GetConsoleOutputCP();
+        Utf8Console() { SetConsoleOutputCP(CP_UTF8); }
+        ~Utf8Console() { if(previous) SetConsoleOutputCP(previous); }
+    } console;
+#endif
 #if defined(__aarch64__) || defined(__arm64__)
     string arch="arm64";
 #else

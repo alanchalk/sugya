@@ -1,0 +1,80 @@
+name: Test
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+        opt: ["", "-O"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      OPT: ${{ matrix.opt }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: uname -sm
+      - run: sh test.sh
+      - name: Launcher
+        run: ./sugya run examples/hello.sugya $OPT
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        opt: ["", "-O"]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      OPT: ${{ matrix.opt }}
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up the x64 MSVC environment
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          where cl ml64 || exit /b 1
+          >>"%GITHUB_PATH%" echo %VCToolsInstallDir%bin\Hostx64\x64
+          >>"%GITHUB_PATH%" echo %WindowsSdkVerBinPath%x64
+          >>"%GITHUB_ENV%" echo INCLUDE=%INCLUDE%
+          >>"%GITHUB_ENV%" echo LIB=%LIB%
+      # Launcher first: it is the way users run Sugya.
+      - name: Launcher
+        if: always()
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          function Check($what, $ok) { if (-not $ok) { throw "Failed: $what" }; "ok: $what" }
+          $opt = @($env:OPT | Where-Object { $_ })
+          $out = (& .\sugya.cmd run examples\hello.sugya @opt) -join "|"
+          Check "run: $out" ($LASTEXITCODE -eq 0 -and $out -eq "שלום עולם!|120")
+          $out = (& .\sugya.cmd asm examples\hello.sugya @opt) -join "|"
+          Check "asm" ($LASTEXITCODE -eq 0 -and $out.StartsWith("OPTION CASEMAP:NONE") -and $out.TrimEnd("|").EndsWith("END"))
+          # A Hebrew name with a space, built and then run on its own.
+          Copy-Item examples\hello.sugya "שלום א.sugya"
+          & .\sugya.cmd build "שלום א.sugya" @opt
+          Check "build" ($LASTEXITCODE -eq 0)
+          $out = (& ".\שלום א.exe") -join "|"
+          Check "built program: $out" ($out -eq "שלום עולם!|120")
+          & .\sugya.cmd build "שלום א.sugya" @opt
+          Check "build refuses to overwrite" ($LASTEXITCODE -eq 1)
+          Set-Content fail.sugya "תא שמע(1 / 0)"
+          & .\sugya.cmd run fail.sugya @opt
+          Check "runtime error status" ($LASTEXITCODE -eq 1)
+          Set-Content fail.sugya "תא שמע(חסר)"
+          & .\sugya.cmd run fail.sugya @opt
+          Check "compile error status" ($LASTEXITCODE -eq 1)
+          exit 0
+      - name: Test suite
+        if: always()
+        # Name Git Bash explicitly, since "bash" may be the WSL launcher.
+        run: '"%ProgramFiles%\Git\bin\bash.exe" test.sh'

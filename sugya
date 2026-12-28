@@ -14,7 +14,8 @@ case $2 in /*) src=$2;; *) src=$PWD/$2;; esac
 case "$src" in *.sugya) ;; *) echo "Expected .sugya file" >&2; exit 1;; esac
 dir=$(mktemp -d "${TMPDIR:-/tmp}/sugya.XXXXXXXX")
 trap 'rm -rf "$dir"' EXIT
-compiler=$home/.sugyac-$host
+# A checkout may be shared between systems, as with a container.
+compiler=$home/.sugyac-$(uname -s)-$host
 if [ ! -x "$compiler" ] || [ "$home/sugya.cpp" -nt "$compiler" ]; then
     c++ -std=c++17 -O2 "$home/sugya.cpp" -o "$dir/compiler"
     mv "$dir/compiler" "$compiler"

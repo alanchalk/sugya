@@ -25,6 +25,9 @@ If the launcher is elsewhere, set:
 }
 ```
 
+On Windows the extension runs `sugya.cmd` instead. Start VS Code from an x64
+Native Tools Command Prompt so that `cl` and `ml64` are available.
+
 The launcher must be able to find `sugya.cpp` and `runtime.c` beside it.
 
 The extension sets `editor.rtl` to `true` only for the `sugya` language. If a

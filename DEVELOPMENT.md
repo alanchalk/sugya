@@ -110,7 +110,7 @@ The runtime is linked into every generated executable.
 - `asm` — print generated assembly
 - `build` — create a native executable
 
-The launcher caches a compiled `sugya.cpp` executable in `.sugyac-<host>`.
+The launcher caches a compiled `sugya.cpp` executable in `.sugyac-<system>-<host>`.
 `SUGYA_ARCH` selects the output architecture and defaults to the host.
 
 ### Tests
@@ -162,7 +162,8 @@ OPT=-O sh test.sh
 
 On a Mac the suite also links every example for the other architecture. Set
 `ARCH=x86_64` on Apple silicon to run the x86-64 suite through Rosetta. The
-suite also runs on ARM64 Linux, for example in a container.
+suite also runs on ARM64 Linux, for example in a container, and on Windows from
+Git Bash with `cl` and `ml64` on the `PATH`.
 
 The optimized suite is important because `peephole()` rewrites assembly
 text. A feature may compile correctly in default mode but fail after
@@ -456,8 +457,12 @@ does not trap.
 `WindowsX86::storeParameter()` reads register arguments or stack arguments
 into the callee's local slots.
 
-The Windows backend currently uses native MASM without peephole optimization.
-It supports x86-64 Windows only; ARM64 Windows requires a separate backend.
+`WindowsX86::function()` touches each page of a frame of 4096 bytes or more,
+because Windows commits stack pages in order. MASM limits a source line to 512
+characters, so `literal()` splits long text. The peephole optimizer is shared
+with `X86`.
+
+The Windows backend supports x86-64 Windows only; ARM64 Windows requires a separate backend.
 
 Do not change call alignment without testing:
 
