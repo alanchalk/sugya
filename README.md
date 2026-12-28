@@ -212,6 +212,40 @@ Use `צרף` to join text and integers:
 
 The result is a new UTF-8 string.
 
+Text is a built-in class with methods. Text never changes in place: a method
+returns a new value.
+
+| Expression | Result |
+|---|---|
+| `ש[נ]` | the character at position `נ`, as text |
+| `ש.מנין()` | length in characters |
+| `ש.קטע(מ, עד)` | part from position `מ` up to, not including, `עד` |
+| `ש.מקום(חלק)` | first position of `חלק`, or -1 |
+| `ש.מכיל(חלק)` | whether `ש` contains `חלק` |
+| `ש.פותח(חלק)`, `ש.מסיים(חלק)` | whether `ש` starts or ends with `חלק` |
+| `ש.החלף(ישן, חדש)` | every `ישן` replaced by `חדש` |
+| `ש.קצוץ()` | no spaces, tabs or newlines at either end |
+| `ש.הפוך()` | characters in reverse order |
+| `ש.כפול(נ)` | `ש` repeated `נ` times |
+| `ש.מספר()` | the integer written in `ש` |
+| `ש.חלק(מפריד)` | split into a `סדרא מילתא`; `""` splits into characters |
+| `ש.חבר(סדרא)` | join a `סדרא מילתא`, with `ש` between the elements |
+
+```text
+יהא שמות ליהוי " אביי, רבא ".קצוץ().חלק(", ")
+תא שמע(" | ".חבר(שמות))
+```
+
+Compare text with `שוי`, `שאני`, `טפי`, `זוטר` and their `או שוי` forms. Order
+follows Unicode code points, so `"א" זוטר "ב"`.
+
+Positions start at 0 and count Unicode code points, so a vowel point or combining
+mark counts separately. A position outside the text, a negative repeat count, an
+empty `ישן`, or `מספר` on text that is not an integer stops the program with an
+error.
+
+See [examples/text.sugya](examples/text.sugya).
+
 ### Printing
 
 Print an integer or text expression:
@@ -302,6 +336,7 @@ Supported types are:
 - `מנינא` — integer
 - `מילתא` — text
 - a class name — object reference
+- `סדרא` followed by one of these — array reference
 
 An untyped parameter or function is integer.
 
@@ -344,11 +379,43 @@ Object assignment creates a shared reference:
 
 `א` and `ב` refer to the same object. Changing one changes the other.
 
-The runtime automatically reference-counts strings and objects. A shared
+The runtime automatically reference-counts strings, objects and arrays. A shared
 object is freed only after the last reference is released.
 
 See [examples/people.sugya](examples/people.sugya) and
 [examples/alias.sugya](examples/alias.sugya).
+
+### Arrays
+
+`סדרא` is a built-in class for arrays that can grow. Every element has the same
+type: integer, text or a class.
+
+```text
+יהא שמות ליהוי ["אביי", "רבא"]
+יהא נקודות ליהוי סדרא מנינא(10)
+יהא אנשים ליהוי סדרא אדם()
+
+שמות.הוסף("הלל")
+שמות[0] ליהוי "רב"
+תא שמע(שמות[0] צרף " " צרף שמות.מנין())
+```
+
+- `[...]` creates an array from its elements. It cannot be empty.
+- `סדרא מנינא()` creates an empty array. A length in the parentheses creates
+  zeros, or empty text for `סדרא מילתא`. Arrays of objects always start empty.
+- `א[נ]` reads or assigns an element. The first is number 0.
+- `א.מנין()` returns the length.
+- `א.הוסף(ערך)` adds an element at the end and returns the new length.
+- `א.שלוף()` removes the last element and returns it.
+
+An array is a shared reference, like an object. An index outside the array, a
+negative length, or `שלוף` on an empty array stops the program with an error.
+
+Arrays can be variables, fields, parameters and return values. They cannot be
+printed, joined, compared or placed inside another array. A literal must fit on
+one line. `סדרא` is a reserved word.
+
+See [examples/arrays.sugya](examples/arrays.sugya).
 
 ### Current object limitations
 
@@ -361,6 +428,7 @@ The current implementation supports:
 - shared object references
 - automatic reference counting
 - object fields and object arguments/returns with typed signatures
+- arrays of integers, text and objects
 
 The current implementation does not yet support:
 
@@ -445,6 +513,7 @@ It provides:
 - right-to-left editing
 - compiler diagnostics on save
 - run, build, check, and assembly commands
+- compiler selection from the status bar
 
 To try it:
 
@@ -453,8 +522,10 @@ To try it:
 3. Select the `vscode-sugya` directory.
 4. Open a `.sugya` file.
 
-The extension looks for `./sugya` in the workspace. To use another launcher,
-set:
+The extension looks for the `sugya` launcher in the workspace, beside the
+current file, and on the `PATH`. To use another one, click `Sugya` in the
+status bar or run `Sugya: Select Compiler`, then browse to it. This saves the
+setting:
 
 ```json
 {
@@ -516,7 +587,7 @@ and final frees.
 | File | Purpose |
 |---|---|
 | `sugya.cpp` | C++ compiler and assembly emitter |
-| `runtime.c` | Allocation, reference counting, text, input, and printing |
+| `runtime.c` | Allocation, reference counting, text, arrays, input, and printing |
 | `sugya` | Shell launcher for run, asm, and build |
 | `sugya.cmd` | Native Windows launcher using `cl` and `ml64` |
 | `test.sh` | Regression test suite |

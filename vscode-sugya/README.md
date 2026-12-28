@@ -10,14 +10,22 @@ This extension adds Sugya language support to VS Code.
 - Right-to-left editor direction for `.sugya` files
 - Compiler diagnostics on save
 - Commands to run, build, check, and inspect generated assembly
+- Compiler selection from the status bar
+- A Run button in the editor title bar
 - Optional `-O` compilation
 
 ## Setup
 
-Open the Sugya project directory as your VS Code workspace. The extension
-looks for `./sugya` relative to the workspace root.
+The extension needs the `sugya` launcher from the Sugya repository. It looks in
+the workspace, beside the current file, and on the `PATH`.
 
-If the launcher is elsewhere, set:
+To choose a compiler yourself, open a `.sugya` file and click `Sugya` in the
+status bar, or run `Sugya: Select Compiler` from the command palette. Pick a
+detected compiler or browse to the `sugya` file. Your projects can then be in
+any directory.
+
+The choice is saved in the `sugya.compilerPath` setting, which you can also
+edit:
 
 ```json
 {
@@ -37,6 +45,7 @@ workspace or user setting explicitly overrides it, that explicit setting wins.
 
 Use the command palette with a `.sugya` file active:
 
+- `Sugya: Select Compiler`
 - `Sugya: Run Current File`
 - `Sugya: Show Generated Assembly`
 - `Sugya: Build Current File`

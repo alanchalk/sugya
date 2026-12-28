@@ -1,4 +1,5 @@
 const vscode = require("vscode");
+const os = require("os");
 const path = require("path");
 const fs = require("fs");
 const { execFile } = require("child_process");
@@ -19,40 +20,96 @@ function workspaceRoot(document) {
   return folder ? folder.uri.fsPath : path.dirname(document.uri.fsPath);
 }
 
-async function resolveCompiler(document, extensionPath) {
-  let configured = vscode.workspace
-    .getConfiguration("sugya")
-    .get("compilerPath", "./sugya");
-  // The Windows launcher sits beside the shell launcher.
-  if (WINDOWS && !path.extname(configured)) {
-    configured += ".cmd";
-  }
+function configuration(document) {
+  return vscode.workspace.getConfiguration("sugya", document?.uri);
+}
 
+async function isFile(file) {
+  try {
+    return (await fs.promises.stat(file)).isFile();
+  } catch (_) {
+    return false;
+  }
+}
+
+// The Windows launcher sits beside the shell launcher.
+function launcherName(name) {
+  return WINDOWS && !path.extname(name) ? `${name}.cmd` : name;
+}
+
+function pathCandidates(name) {
+  return (process.env.PATH || "")
+    .split(path.delimiter)
+    .filter((directory) => path.isAbsolute(directory))
+    .map((directory) => path.join(directory, name));
+}
+
+function localCandidates(document, extensionPath, name) {
   const candidates = [];
-  if (path.isAbsolute(configured)) {
-    candidates.push(configured);
-  } else {
-    const folder = vscode.workspace.getWorkspaceFolder(document.uri);
-    if (folder) {
-      candidates.push(path.resolve(folder.uri.fsPath, configured));
-    }
-    candidates.push(path.resolve(path.dirname(document.uri.fsPath), configured));
-    candidates.push(path.resolve(extensionPath, configured));
+  const folder = document && vscode.workspace.getWorkspaceFolder(document.uri);
+  const folders = folder ? [folder] : vscode.workspace.workspaceFolders || [];
+  for (const { uri } of folders) {
+    candidates.push(path.resolve(uri.fsPath, name));
   }
+  if (document && !document.isUntitled) {
+    candidates.push(path.resolve(path.dirname(document.uri.fsPath), name));
+  }
+  candidates.push(path.resolve(extensionPath, name));
+  // The repository keeps the extension in a directory beside the launcher.
+  candidates.push(path.resolve(extensionPath, "..", name));
+  return candidates;
+}
 
+// Returns the existing launchers, without duplicates, in order of preference.
+async function existingLaunchers(candidates) {
+  const found = [];
   for (const candidate of candidates) {
-    try {
-      await fs.promises.access(candidate, fs.constants.F_OK);
-      return candidate;
-    } catch (_) {
-      // Try the next candidate.
+    if (await isFile(candidate)) {
+      // The launcher finds sugya.cpp beside itself, so follow symbolic links.
+      const real = await fs.promises.realpath(candidate);
+      if (!found.includes(real)) {
+        found.push(real);
+      }
     }
   }
+  return found;
+}
 
-  throw new Error(
-    `Cannot find the Sugya launcher "${configured}". ` +
-      "Set sugya.compilerPath to its absolute path."
-  );
+function detectCompilers(document, extensionPath) {
+  const name = launcherName("sugya");
+  return existingLaunchers([
+    ...localCandidates(document, extensionPath, name),
+    ...pathCandidates(name)
+  ]);
+}
+
+class CompilerNotFound extends Error {}
+
+async function resolveCompiler(document, extensionPath) {
+  const setting = configuration(document).get("compilerPath", "").trim();
+  if (!setting) {
+    const [detected] = await detectCompilers(document, extensionPath);
+    if (detected) {
+      return detected;
+    }
+    throw new CompilerNotFound("No Sugya compiler was found.");
+  }
+
+  const configured = launcherName(setting.replace(/^~(?=[\\/])/, os.homedir()));
+  let candidates;
+  if (path.isAbsolute(configured)) {
+    candidates = [configured];
+  } else {
+    candidates = localCandidates(document, extensionPath, configured);
+    if (!/[\\/]/.test(configured)) {
+      candidates.push(...pathCandidates(configured));
+    }
+  }
+  const [compiler] = await existingLaunchers(candidates);
+  if (compiler) {
+    return compiler;
+  }
+  throw new CompilerNotFound(`Cannot find the Sugya compiler "${setting}".`);
 }
 
 function compilerArguments(mode, document, optimized) {
@@ -63,9 +120,7 @@ function compilerArguments(mode, document, optimized) {
   return args;
 }
 
-function runCompiler(compilerPath, mode, document, optimized) {
-  const cwd = workspaceRoot(document);
-  const args = compilerArguments(mode, document, optimized);
+function execLauncher(compilerPath, args, cwd) {
   // cmd /s strips the outer quotes and keeps the ones around each argument.
   const [program, programArgs] = WINDOWS
     ? ["cmd.exe", ["/d", "/s", "/c", `"${[compilerPath, ...args].map(shellQuote).join(" ")}"`]]
@@ -88,6 +143,20 @@ function runCompiler(compilerPath, mode, document, optimized) {
       }
     );
   });
+}
+
+function runCompiler(compilerPath, mode, document, optimized) {
+  return execLauncher(
+    compilerPath,
+    compilerArguments(mode, document, optimized),
+    workspaceRoot(document)
+  );
+}
+
+// Without arguments the launcher only prints its usage.
+async function isLauncher(file) {
+  const { stderr } = await execLauncher(file, [], path.dirname(file));
+  return /Usage: .*build\|run\|asm/.test(stderr);
 }
 
 async function currentSugyaDocument() {
@@ -127,7 +196,7 @@ function parseDiagnostic(document, stderr) {
 }
 
 async function checkDocument(document, compilerPath, diagnostics) {
-  const config = vscode.workspace.getConfiguration("sugya");
+  const config = configuration(document);
   const optimized = config.get("optimized", false);
   const result = await runCompiler(
     compilerPath,
@@ -166,11 +235,128 @@ function activate(context) {
     vscode.languages.createDiagnosticCollection(DIAGNOSTIC_SOURCE);
   context.subscriptions.push(diagnostics);
 
+  const status = vscode.window.createStatusBarItem(
+    "sugya.compiler",
+    vscode.StatusBarAlignment.Right,
+    100
+  );
+  status.name = "Sugya Compiler";
+  status.command = "sugya.selectCompiler";
+  context.subscriptions.push(status);
+
+  function activeSugyaDocument() {
+    const document = vscode.window.activeTextEditor?.document;
+    return document?.languageId === "sugya" ? document : undefined;
+  }
+
+  async function updateStatus() {
+    const document = activeSugyaDocument();
+    if (!document) {
+      status.hide();
+      return;
+    }
+    let compiler;
+    let problem;
+    try {
+      compiler = await resolveCompiler(document, context.extensionPath);
+    } catch (error) {
+      problem = error.message;
+    }
+    // The active editor may have changed while the files were checked.
+    if (activeSugyaDocument() !== document) {
+      return;
+    }
+    status.text = compiler ? "Sugya" : "$(warning) Select Sugya Compiler";
+    status.tooltip = compiler
+      ? `Sugya compiler: ${compiler}\nClick to change it.`
+      : problem;
+    status.backgroundColor = compiler
+      ? undefined
+      : new vscode.ThemeColor("statusBarItem.warningBackground");
+    status.show();
+  }
+
+  async function saveCompilerPath(document, value) {
+    const config = configuration(document);
+    const current = config.inspect("compilerPath");
+    // Write where the setting already is, or the old value would still win.
+    let target = vscode.ConfigurationTarget.Global;
+    if (current?.workspaceFolderValue !== undefined) {
+      target = vscode.ConfigurationTarget.WorkspaceFolder;
+    } else if (current?.workspaceValue !== undefined) {
+      target = vscode.ConfigurationTarget.Workspace;
+    }
+    await config.update("compilerPath", value, target);
+  }
+
+  async function selectCompiler() {
+    const document = activeSugyaDocument();
+    const detected = await detectCompilers(document, context.extensionPath);
+    const choice = await vscode.window.showQuickPick(
+      [
+        {
+          label: "$(folder-opened) Browse...",
+          description: `Choose the ${launcherName("sugya")} file`,
+          action: "browse"
+        },
+        {
+          label: "$(search) Detect automatically",
+          description: detected[0] || "Nothing found yet",
+          action: "detect"
+        },
+        ...detected.map((file) => ({
+          label: path.basename(file),
+          description: file,
+          file
+        }))
+      ],
+      { title: "Select Sugya Compiler", matchOnDescription: true }
+    );
+    if (!choice) {
+      return;
+    }
+    if (choice.action === "detect") {
+      await saveCompilerPath(document, undefined);
+      return;
+    }
+
+    let file = choice.file;
+    if (choice.action === "browse") {
+      const selected = await vscode.window.showOpenDialog({
+        title: "Select Sugya Compiler",
+        openLabel: "Select Compiler",
+        canSelectMany: false
+      });
+      if (!selected) {
+        return;
+      }
+      file = launcherName(selected[0].fsPath);
+    }
+    if (!(await isLauncher(file))) {
+      throw new CompilerNotFound(
+        `"${file}" is not the Sugya launcher. Choose the ` +
+          `${launcherName("sugya")} file that sits beside sugya.cpp.`
+      );
+    }
+    await saveCompilerPath(document, file);
+  }
+
+  async function showError(error) {
+    if (!(error instanceof CompilerNotFound)) {
+      vscode.window.showErrorMessage(error.message);
+      return;
+    }
+    const select = "Select Compiler";
+    if ((await vscode.window.showErrorMessage(error.message, select)) === select) {
+      await vscode.commands.executeCommand("sugya.selectCompiler");
+    }
+  }
+
   async function runCommand(mode) {
     try {
       const { document, compilerPath } =
         await getCompilerAndDocument(context);
-      const config = vscode.workspace.getConfiguration("sugya");
+      const config = configuration(document);
       const optimized = config.get("optimized", false);
       const terminal = vscode.window.createTerminal({
         name: "Sugya",
@@ -182,18 +368,25 @@ function activate(context) {
       );
       terminal.show();
     } catch (error) {
-      vscode.window.showErrorMessage(error.message);
+      await showError(error);
     }
   }
 
   context.subscriptions.push(
+    vscode.commands.registerCommand("sugya.selectCompiler", async () => {
+      try {
+        await selectCompiler();
+      } catch (error) {
+        await showError(error);
+      }
+    }),
     vscode.commands.registerCommand("sugya.run", () => runCommand("run")),
     vscode.commands.registerCommand("sugya.build", () => runCommand("build")),
     vscode.commands.registerCommand("sugya.asm", async () => {
       try {
         const { document, compilerPath } =
           await getCompilerAndDocument(context);
-        const config = vscode.workspace.getConfiguration("sugya");
+        const config = configuration(document);
         const optimized = config.get("optimized", false);
         const result = await runCompiler(
           compilerPath,
@@ -210,7 +403,7 @@ function activate(context) {
         });
         await vscode.window.showTextDocument(assembly);
       } catch (error) {
-        vscode.window.showErrorMessage(error.message);
+        await showError(error);
       }
     }),
     vscode.commands.registerCommand("sugya.check", async () => {
@@ -230,7 +423,7 @@ function activate(context) {
           vscode.window.showInformationMessage("Sugya check passed.");
         }
       } catch (error) {
-        vscode.window.showErrorMessage(error.message);
+        await showError(error);
       }
     })
   );
@@ -239,7 +432,7 @@ function activate(context) {
     if (
       document.languageId !== "sugya" ||
       document.isUntitled ||
-      !vscode.workspace.getConfiguration("sugya").get("checkOnSave", true)
+      !configuration(document).get("checkOnSave", true)
     ) {
       return;
     }
@@ -257,10 +450,21 @@ function activate(context) {
   context.subscriptions.push(
     vscode.workspace.onDidSaveTextDocument(checkIfEnabled),
     vscode.workspace.onDidOpenTextDocument(checkIfEnabled),
+    vscode.window.onDidChangeActiveTextEditor(updateStatus),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("sugya")) {
+        updateStatus();
+        vscode.workspace.textDocuments.forEach(checkIfEnabled);
+      }
+    }),
     vscode.workspace.onDidCloseTextDocument((document) => {
       diagnostics.delete(document.uri);
     })
   );
+
+  updateStatus();
+  // Files that were open before activation do not raise an open event.
+  vscode.workspace.textDocuments.forEach(checkIfEnabled);
 }
 
 function deactivate() {}

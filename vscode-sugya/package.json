@@ -2,7 +2,7 @@
   "name": "sugya-vscode",
   "displayName": "Sugya",
   "description": "Sugya language support for VS Code",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "sugya",
   "engines": {
     "vscode": "^1.85.0"
@@ -16,7 +16,8 @@
     "onCommand:sugya.run",
     "onCommand:sugya.asm",
     "onCommand:sugya.build",
-    "onCommand:sugya.check"
+    "onCommand:sugya.check",
+    "onCommand:sugya.selectCompiler"
   ],
   "contributes": {
     "languages": [
@@ -48,7 +49,8 @@
     "commands": [
       {
         "command": "sugya.run",
-        "title": "Sugya: Run Current File"
+        "title": "Sugya: Run Current File",
+        "icon": "$(play)"
       },
       {
         "command": "sugya.asm",
@@ -61,6 +63,10 @@
       {
         "command": "sugya.check",
         "title": "Sugya: Check Current File"
+      },
+      {
+        "command": "sugya.selectCompiler",
+        "title": "Sugya: Select Compiler"
       }
     ],
     "menus": {
@@ -81,6 +87,13 @@
           "command": "sugya.check",
           "when": "editorLangId == sugya"
         }
+      ],
+      "editor/title/run": [
+        {
+          "command": "sugya.run",
+          "when": "resourceLangId == sugya",
+          "group": "navigation"
+        }
       ]
     },
     "configuration": {
@@ -88,16 +101,19 @@
       "properties": {
         "sugya.compilerPath": {
           "type": "string",
-          "default": "./sugya",
-          "description": "Path to the Sugya launcher. Relative paths are resolved from the workspace folder."
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Path to the Sugya launcher (sugya, or sugya.cmd on Windows). Leave empty to look in the workspace, beside the current file, and on the PATH. Relative paths are resolved from the workspace folder."
         },
         "sugya.optimized": {
           "type": "boolean",
+          "scope": "resource",
           "default": false,
           "description": "Pass -O to the Sugya compiler."
         },
         "sugya.checkOnSave": {
           "type": "boolean",
+          "scope": "resource",
           "default": true,
           "description": "Compile the current Sugya file on save and show compiler errors as diagnostics."
         }
