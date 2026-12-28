@@ -4,8 +4,13 @@
 # Generated assembly and native build artifacts
 *.s
 *.o
+*.obj
 *.out
 *.exe
+*.pdb
+*.ilk
+*.lib
+*.exp
 *.dSYM/
 *.vsix
 

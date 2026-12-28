@@ -14,7 +14,7 @@ Sugya is intentionally small. Its implementation favors:
 
 - direct, readable code over generalized frameworks
 - a compact compiler with a small set of explicit phases
-- native x86-64 and ARM64 assembly output
+- native System V x86-64, ARM64, and Windows x64 MASM output
 - static validation of types and declarations
 - explicit reference counting for strings and objects
 - regression tests that execute generated programs
@@ -80,10 +80,10 @@ The important pieces are:
 - `fieldOffset()` — class field lookup
 - `cleanup()` — local reference release
 - `Target` — the interface between the compiler and a backend
-- `X86` and `Arm64` — the backends, each with its own `peephole()`
+- `X86`, `WindowsX86`, and `Arm64` — the backends
 
 Only the backends contain machine instructions. A new instruction sequence
-needs an operation in `Target` and an implementation in both backends.
+needs an operation in `Target` and an implementation in every backend.
 
 The compiler currently has one `Compiler` instance and uses maps/vectors to
 store declarations and generated state.
@@ -442,6 +442,23 @@ Generated code must therefore not call `printf`. It calls
 `sugya_print_number()` instead. Division checks are explicit, because `SDIV`
 does not trap.
 
+### Windows x64
+
+`WindowsX86` emits MASM syntax for `ml64.exe`. It uses the Microsoft x64 ABI:
+
+- integer arguments arrive in `RCX`, `RDX`, `R8`, and `R9`
+- the caller reserves 32 bytes of shadow space
+- arguments after the fourth are placed on the stack
+- the stack is 16-byte aligned before a call
+
+`WindowsX86::prepareCall()` reserves the shadow and stack-argument area.
+`WindowsX86::call()` restores the caller stack after the call.
+`WindowsX86::storeParameter()` reads register arguments or stack arguments
+into the callee's local slots.
+
+The Windows backend currently uses native MASM without peephole optimization.
+It supports x86-64 Windows only; ARM64 Windows requires a separate backend.
+
 Do not change call alignment without testing:
 
 - nested calls
@@ -619,7 +636,7 @@ before broad refactoring:
 - a maximum of 30 class fields
 - a maximum of six function parameters, including `דידי`
 - a fixed `Value` layout
-- fixed System V x86-64 and ARM64 calling conventions
+- fixed System V x86-64, ARM64, and Microsoft x64 calling conventions
 
 These limitations can be removed, but each removal should be treated as a
 design change rather than a local patch.
@@ -663,7 +680,7 @@ Before submitting a change, verify:
 - [ ] Nested calls preserve operand order
 - [ ] Stack alignment is preserved
 - [ ] Runtime calls use the correct ABI
-- [ ] Both backends implement the change
+- [ ] Every applicable backend implements the change
 - [ ] Error messages include a source line
 - [ ] `README.md` reflects current behavior
 - [ ] Generated `.s` snapshots are updated only when intentionally requested

@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <ctype.h>
 #include <string.h>
+#include <stddef.h>
 
 void sugya_div_error(void) {
     fputs("קשיא: חלוקה באפס או גלישה בחלוקה\n", stderr);
@@ -26,10 +27,12 @@ long long sugya_read(void) {
 
 #include <stdint.h>
 // Both strings and objects start with a reference count and a field mask.
-typedef struct { size_t refs,mask; intptr_t fields[]; } Value;
+// fields[1] keeps the layout portable to MSVC's C compiler.
+typedef struct { size_t refs,mask; intptr_t fields[1]; } Value;
+enum { VALUE_HEADER=offsetof(Value,fields) };
 static Value *alloc_value(size_t bytes,size_t mask) {
-    if(bytes>SIZE_MAX-sizeof(Value)) abort();
-    Value *v=calloc(1,sizeof(Value)+bytes);
+    if(bytes>SIZE_MAX-VALUE_HEADER) abort();
+    Value *v=calloc(1,VALUE_HEADER+bytes);
     if(!v) abort();
     v->refs=1; v->mask=mask;
     if(getenv("SUGYA_TRACE")) fprintf(stderr,"new %p refs=1\n",(void*)v);
@@ -50,7 +53,7 @@ void sugya_release(Value *v) {
         if(bits&1) sugya_release((Value*)v->fields[i]);
     free(v);
 }
-static char *data(Value *v){return (char*)(v+1);}
+static char *data(Value *v){return (char*)v+VALUE_HEADER;}
 Value *sugya_copy(const char *s){
     size_t n=strlen(s)+1;
     Value *v=alloc_value(n,0);

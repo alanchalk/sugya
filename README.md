@@ -21,7 +21,7 @@ the setup and command examples below.
 
 You need:
 
-- macOS or Linux
+- macOS, Linux, or Windows
 - an x86-64 or ARM64 host
 - a C++17 compiler
 - the system C compiler (`cc`)
@@ -33,8 +33,30 @@ On macOS, install Apple Command Line Tools if `c++` or `cc` is not available:
 xcode-select --install
 ```
 
-The launcher compiles `sugya.cpp` on first use and stores the compiler in a
-local `.sugyac-*` cache.
+The Unix launcher compiles `sugya.cpp` on first use and stores the compiler in
+a local `.sugyac-*` cache.
+
+### Native Windows requirements
+
+Windows support uses the native x64 Microsoft toolchain. It does not use WSL,
+Cygwin, or a Unix shell.
+
+Install Visual Studio Build Tools with the **Desktop development with C++**
+workload. Open an **x64 Native Tools Command Prompt for Visual Studio**, where
+`cl.exe` and `ml64.exe` are available.
+
+The Windows launcher:
+
+- compiles `sugya.cpp` with `cl`
+- emits MASM x64 assembly
+- assembles it with `ml64`
+- compiles `runtime.c` with `cl`
+- links the native executable with the MSVC linker
+
+It compiles the compiler and runtime in a temporary directory for each
+invocation.
+
+Windows support currently targets x86-64. ARM64 Windows is not yet supported.
 
 ## 2. Set up the project
 
@@ -81,6 +103,29 @@ For example:
 3. executes the resulting native program
 
 The generated executable is temporary. It is removed when the command ends.
+
+### Run on Windows
+
+From an x64 Native Tools Command Prompt:
+
+```cmd
+sugya.cmd run examples\hello.sugya
+```
+
+The Windows launcher uses the native MSVC toolchain and produces a native
+Windows executable. It does not invoke WSL or a Unix compatibility layer.
+
+Use `sugya.cmd` for all Windows commands:
+
+```cmd
+sugya.cmd asm examples\hello.sugya
+sugya.cmd build examples\hello.sugya
+sugya.cmd run examples\hello.sugya -O
+```
+
+`build` creates `examples\hello.exe`. The `-O` option is accepted by the
+Windows backend; the current Windows backend emits native MASM without
+peephole optimization.
 
 ## 4. Create your first program
 
@@ -468,6 +513,7 @@ and final frees.
 | `sugya.cpp` | C++ compiler and assembly emitter |
 | `runtime.c` | Allocation, reference counting, text, input, and printing |
 | `sugya` | Shell launcher for run, asm, and build |
+| `sugya.cmd` | Native Windows launcher using `cl` and `ml64` |
 | `test.sh` | Regression test suite |
 | `examples/` | Runnable language examples |
 | `tutorials/` | Lessons and tutorial source files |

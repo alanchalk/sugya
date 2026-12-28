@@ -21,11 +21,13 @@ struct Target {
     ostringstream code;
     virtual ~Target() {}
     void label(string name) { code<<name<<":\n"; }
-    void runtime(string fn) { call(prefix+fn); }
+    virtual string symbol(string name)=0;
+    void runtime(string fn) { call(symbol(fn)); }
     virtual void line(int n)=0;
     virtual void push()=0;                          // save the result
     virtual void pop()=0;                           // restore the result
     virtual void popArgument(int i)=0;
+    virtual void prepareCall(size_t count)=0;       // reserve ABI call frame
     virtual void popOperands()=0;                   // saved value on the left, result on the right
     virtual void call(string label)=0;
     virtual void number(long long value)=0;
@@ -56,18 +58,23 @@ struct Target {
     virtual string function(string label,int variables)=0; // wrap code with a frame
     virtual string header()=0;
     virtual string footer()=0;
+    virtual string literal(string label,string bytes)=0;
+    virtual string note()=0;
+    virtual string end()=0;
     virtual string peephole(string input)=0;
 };
 
 struct X86: Target {
     const vector<string> regs={"rdi","rsi","rdx","rcx","r8","r9"};
     int depth=0; // pending pushes, for 16-byte call alignment
+    string symbol(string name) override { return prefix+name; }
     string variable(int offset) { return "[rbp - "+to_string(offset)+"]"; }
     void popTo(string reg) { code<<"  pop "<<reg<<"\n"; --depth; }
     void line(int n) override { code<<"  # line "<<n<<"\n"; }
     void push() override { code<<"  push rax\n"; ++depth; }
     void pop() override { popTo("rax"); }
     void popArgument(int i) override { popTo(regs[i]); }
+    void prepareCall(size_t) override {}
     void popOperands() override { code<<"  mov rcx, rax\n"; pop(); }
     void call(string label) override {
         if (depth%2) code<<"  sub rsp, 8\n";
@@ -132,6 +139,21 @@ struct X86: Target {
     }
     string header() override { return ".intel_syntax noprefix\n.text\n.globl "+prefix+"main\n"; }
     string footer() override { return ".data\nLfmt: .asciz \"%lld\\n\"\n"; }
+    string literal(string label,string bytes) override {
+        ostringstream result;
+        result<<label<<":\n";
+        for(unsigned char byte:bytes) result<<"  .byte "<<int(byte)<<"\n";
+        result<<"  .byte 0\n";
+        return result.str();
+    }
+    string note() override {
+#ifndef __APPLE__
+        return ".section .note.GNU-stack,\"\",@progbits\n";
+#else
+        return "";
+#endif
+    }
+    string end() override { return ""; }
     string peephole(string input) override {
         vector<string> out;
         istringstream in(input);
@@ -176,10 +198,127 @@ struct X86: Target {
     }
 };
 
+// Native Windows x64 uses the Microsoft ABI: RCX/RDX/R8/R9 arguments,
+// 32 bytes of caller-owned shadow space, and stack arguments after it.
+// This target emits MASM syntax for ml64 and the MSVC linker.
+struct WindowsX86: X86 {
+    int callReserve=0, callArguments=0;
+    string symbol(string name) override { return name; }
+    string argumentRegister(int i) {
+        static const vector<string> regs={"rcx","rdx","r8","r9"};
+        return regs[i];
+    }
+    void line(int n) override { code<<"  ; line "<<n<<"\n"; }
+    void prepareCall(size_t count) override {
+        size_t stackArguments=count>4?count-4:0;
+        callReserve=32+8*stackArguments+(depth%2?8:0);
+        callArguments=8*count;
+        code<<"  mov r11, rsp\n  sub rsp, "<<callReserve<<"\n";
+    }
+    void popArgument(int i) override {
+        if(i<4) {
+            code<<"  mov "<<argumentRegister(i)<<", [r11]\n";
+            code<<"  add r11, 8\n";
+        } else {
+            code<<"  mov rax, [r11]\n  add r11, 8\n";
+            code<<"  mov [rsp + "<<32+8*(i-4)<<"], rax\n";
+        }
+        --depth;
+    }
+    void call(string label) override {
+        int reserve=callReserve;
+        if(!reserve) reserve=32+(depth%2?8:0);
+        else code<<"  ; call frame already reserved\n";
+        if(!callReserve) code<<"  sub rsp, "<<reserve<<"\n";
+        code<<"  call "<<label<<"\n";
+        code<<"  add rsp, "<<reserve<<"\n";
+        if(callArguments) code<<"  add rsp, "<<callArguments<<"\n";
+        callReserve=callArguments=0;
+    }
+    void argument(int i,long long value) override {
+        if(i<4) code<<"  mov "<<argumentRegister(i)<<", "<<value<<"\n";
+        else throw runtime_error("Windows x64 supports only four register arguments");
+    }
+    void resultArgument() override { code<<"  mov rcx, rax\n"; }
+    void variableArgument(int offset) override {
+        code<<"  mov rcx, "<<variable(offset)<<"\n";
+    }
+    void savedArgument() override { code<<"  mov rcx, [rsp + 8]\n"; }
+    void joinArguments(int flags) override {
+        code<<"  mov rdx, rax\n";
+        popTo("rcx");
+        code<<"  mov r8d, "<<flags<<"\n";
+    }
+    void stringArgument(string label) override {
+        code<<"  lea rcx, "<<label<<"\n";
+    }
+    void store(int offset,const vector<int>& path,bool swap) override {
+        string address=variable(offset);
+        for(int field:path) {
+            code<<"  mov r11, "<<address<<"\n";
+            address="[r11 + "+to_string(field)+"]";
+        }
+        if(swap) code<<"  mov rcx, "<<address<<"\n";
+        code<<"  mov "<<address<<", rax\n";
+    }
+    void storeParameter(int i,int offset) override {
+        if(i<4) code<<"  mov "<<variable(offset)<<", "<<argumentRegister(i)<<"\n";
+        else {
+            code<<"  mov r11, [rbp + "<<48+8*(i-4)<<"]\n";
+            code<<"  mov "<<variable(offset)<<", r11\n";
+        }
+    }
+    void printNumber() override {
+        code<<"  mov rcx, rax\n";
+        call("sugya_print_number");
+    }
+    void divide(bool remainder,string id) override {
+        code<<"  test rcx, rcx\n  jz Lerr"<<id<<"\n  cmp rcx, -1\n  jne Ldiv"<<id
+            <<"\n  mov rdx, 8000000000000000h\n  cmp rax, rdx\n  jne Ldiv"<<id
+            <<"\nLerr"<<id<<":\n";
+        call("sugya_div_error");
+        code<<"  ud2\nLdiv"<<id<<":\n  cqo\n  idiv rcx\n";
+        if(remainder) code<<"  mov rax, rdx\n";
+    }
+    string function(string label,int variables) override {
+        return label+" PROC\n  push rbp\n  mov rbp, rsp\n  sub rsp, "
+            +to_string(16*((variables+1)/2))+"\n"+code.str()
+            +"  xor eax, eax\n  leave\n  ret\n"+label+" ENDP\n";
+    }
+    string header() override {
+        return "OPTION CASEMAP:NONE\n.code\nPUBLIC main\n"
+            "EXTERN sugya_object:PROC\n"
+            "EXTERN sugya_retain:PROC\n"
+            "EXTERN sugya_release:PROC\n"
+            "EXTERN sugya_copy:PROC\n"
+            "EXTERN sugya_join:PROC\n"
+            "EXTERN sugya_print:PROC\n"
+            "EXTERN sugya_read:PROC\n"
+            "EXTERN sugya_div_error:PROC\n"
+            "EXTERN sugya_print_number:PROC\n";
+    }
+    string footer() override { return ".data\nLfmt db \"%lld\",0\n"; }
+    string literal(string label,string bytes) override {
+        ostringstream result;
+        result<<label<<":\n  db ";
+        for(size_t i=0;i<bytes.size();++i) {
+            if(i) result<<",";
+            result<<int((unsigned char)bytes[i]);
+        }
+        if(bytes.empty()) result<<"0\n";
+        else result<<",0\n";
+        return result.str();
+    }
+    string note() override { return ""; }
+    string end() override { return "END main\n"; }
+    string peephole(string input) override { return input; }
+};
+
 // Apple silicon, and any AAPCS64 system. X0 is both the result and the first
 // argument. Each saved value takes 16 bytes, so SP is always aligned.
 struct Arm64: Target {
     // Any 64-bit constant, 16 bits at a time.
+    string symbol(string name) override { return prefix+name; }
     void immediate(string reg,unsigned long long value) {
         code<<"  mov "<<reg<<", #"<<(value&0xffff)<<"\n";
         for(int shift=16;shift<64;shift+=16) if((value>>shift)&0xffff)
@@ -196,6 +335,7 @@ struct Arm64: Target {
     void push() override { code<<"  str x0, [sp, #-16]!\n"; }
     void pop() override { popArgument(0); }
     void popArgument(int i) override { code<<"  ldr x"<<i<<", [sp], #16\n"; }
+    void prepareCall(size_t) override {}
     void popOperands() override { code<<"  mov x1, x0\n"; pop(); }
     void call(string label) override { code<<"  bl "<<label<<"\n"; }
     void number(long long value) override { immediate("x0",value); }
@@ -267,6 +407,21 @@ struct Arm64: Target {
     }
     string header() override { return ".text\n.p2align 2\n.globl "+prefix+"main\n"; }
     string footer() override { return ".data\n"; }
+    string literal(string label,string bytes) override {
+        ostringstream result;
+        result<<label<<":\n";
+        for(unsigned char byte:bytes) result<<"  .byte "<<int(byte)<<"\n";
+        result<<"  .byte 0\n";
+        return result.str();
+    }
+    string note() override {
+#ifndef __APPLE__
+        return ".section .note.GNU-stack,\"\",@progbits\n";
+#else
+        return "";
+#endif
+    }
+    string end() override { return ""; }
     string peephole(string input) override {
         const string save="  str x0, [sp, #-16]!",restore="  ldr x0, [sp], #16";
         vector<string> out;
@@ -388,6 +543,7 @@ struct Compiler {
         }
         if (count!=f.args.size()) throw runtime_error("מספר ארגומנטים שגוי "+name);
         // Restore in reverse order so nested calls cannot overwrite earlier arguments.
+        target.prepareCall(count);
         while (count) target.popArgument(--count);
         target.call(f.label);
         if(method && owned) releaseSaved();
@@ -533,9 +689,7 @@ struct Compiler {
             if (t.front()=='"') {
                 type=textual; owned=true;
                 string label="Lstr"+to_string(++serial);
-                literals<<label<<":\n";
-                for (unsigned char byte:t.substr(1)) literals<<"  .byte "<<int(byte)<<"\n";
-                literals<<"  .byte 0\n";
+                literals<<target.literal(label,t.substr(1));
                 target.stringArgument(label);
                 target.runtime("sugya_copy");
             } else if (t=="בעי") {
@@ -865,12 +1019,10 @@ struct Compiler {
             cleanup();
             output<<target.function(f.label,slots.size());
         };
-        emit("",{prefix+"main",{},integer,0});
+        emit("",{target.symbol("main"),{},integer,0});
         for (auto& item:functions) emit(item.first,item.second);
-        cout<<(optimize?target.peephole(output.str()):output.str())<<target.footer()<<literals.str();
-#ifndef __APPLE__
-        cout<<".section .note.GNU-stack,\"\",@progbits\n";
-#endif
+        cout<<(optimize?target.peephole(output.str()):output.str())
+            <<target.footer()<<literals.str()<<target.note()<<target.end();
     }
 };
 
@@ -881,19 +1033,33 @@ int main(int argc,char** argv) {
     string arch="x86_64";
 #endif
     bool optimize=false,valid=argc>1;
+    string platform;
+#ifdef _WIN32
+    platform="windows";
+#else
+    platform="native";
+#endif
     for (int i=2;i<argc;++i) {
         string option=argv[i];
         if (option=="-O") optimize=true;
         else if (option=="--arch" && i+1<argc) arch=argv[++i];
+        else if (option=="--platform" && i+1<argc) platform=argv[++i];
         else valid=false;
     }
     if (arch!="x86_64" && arch!="arm64") valid=false;
-    if (!valid) { cerr<<"usage: sugya file.sugya [-O] [--arch x86_64|arm64] > file.s\n"; return 1; }
+    if (platform!="native" && platform!="windows") valid=false;
+    if (platform=="windows" && arch!="x86_64") valid=false;
+    if (!valid) {
+        cerr<<"usage: sugya file.sugya [-O] [--arch x86_64|arm64] "
+               "[--platform native|windows] > file.s\n";
+        return 1;
+    }
     ifstream src(argv[1]);
     if (!src) { cerr<<"Cannot open "<<argv[1]<<"\n"; return 1; }
-    X86 x86; Arm64 arm64;
+    X86 x86; WindowsX86 windows; Arm64 arm64;
     Target* target=&x86;
-    if (arch=="arm64") target=&arm64;
+    if (platform=="windows") target=&windows;
+    else if (arch=="arm64") target=&arm64;
     Compiler compiler(*target); compiler.optimize=optimize;
     try { compiler.compile(src); }
     catch (const exception& e) {
