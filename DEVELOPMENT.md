@@ -107,6 +107,24 @@ store declarations and generated state.
 
 The runtime is linked into every generated executable.
 
+### Window
+
+`window.m` implements `כוותא` with Cocoa and Core Text. `windowMethod()` in the
+compiler lists its functions. The launcher and `test.sh` link it only when the
+assembly calls `sugya_window_`. On other systems the compiler reports an error.
+
+All drawing goes to a bitmap that is copied to the window once per frame. After
+each event the program draws twice, so that a change made late in a frame also
+reaches what was drawn earlier.
+
+`SUGYA_WINDOW_SCRIPT` replaces the window and the user, for tests:
+
+```sh
+SUGYA_WINDOW_SCRIPT='click 265 227; save /tmp/frame.png' ./sugya run examples/window.sugya
+```
+
+The commands are `click X Y`, `move X Y`, `type TEXT`, `delete` and `save PATH`.
+
 ### Launcher
 
 `sugya` is a shell launcher. Its main commands are:
@@ -674,6 +692,7 @@ The current implementation intentionally does not support:
 - general optimization or register allocation
 - thread-safe reference counting
 - declarations inside blocks
+- windows outside macOS, animation, or more than one window
 - a garbage collector
 
 The current implementation also has constraints that should be considered
