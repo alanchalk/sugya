@@ -302,6 +302,7 @@ Supported types are:
 - `מנינא` — integer
 - `מילתא` — text
 - a class name — object reference
+- `סדרא` followed by one of these — array reference
 
 An untyped parameter or function is integer.
 
@@ -344,11 +345,43 @@ Object assignment creates a shared reference:
 
 `א` and `ב` refer to the same object. Changing one changes the other.
 
-The runtime automatically reference-counts strings and objects. A shared
+The runtime automatically reference-counts strings, objects and arrays. A shared
 object is freed only after the last reference is released.
 
 See [examples/people.sugya](examples/people.sugya) and
 [examples/alias.sugya](examples/alias.sugya).
+
+### Arrays
+
+`סדרא` is a built-in class for arrays that can grow. Every element has the same
+type: integer, text or a class.
+
+```text
+יהא שמות ליהוי ["אביי", "רבא"]
+יהא נקודות ליהוי סדרא מנינא(10)
+יהא אנשים ליהוי סדרא אדם()
+
+שמות.הוסף("הלל")
+שמות[0] ליהוי "רב"
+תא שמע(שמות[0] צרף " " צרף שמות.מנין())
+```
+
+- `[...]` creates an array from its elements. It cannot be empty.
+- `סדרא מנינא()` creates an empty array. A length in the parentheses creates
+  zeros, or empty text for `סדרא מילתא`. Arrays of objects always start empty.
+- `א[נ]` reads or assigns an element. The first is number 0.
+- `א.מנין()` returns the length.
+- `א.הוסף(ערך)` adds an element at the end and returns the new length.
+- `א.שלוף()` removes the last element and returns it.
+
+An array is a shared reference, like an object. An index outside the array, a
+negative length, or `שלוף` on an empty array stops the program with an error.
+
+Arrays can be variables, fields, parameters and return values. They cannot be
+printed, joined, compared or placed inside another array. A literal must fit on
+one line. `סדרא` is a reserved word.
+
+See [examples/arrays.sugya](examples/arrays.sugya).
 
 ### Current object limitations
 
@@ -361,6 +394,7 @@ The current implementation supports:
 - shared object references
 - automatic reference counting
 - object fields and object arguments/returns with typed signatures
+- arrays of integers, text and objects
 
 The current implementation does not yet support:
 
@@ -516,7 +550,7 @@ and final frees.
 | File | Purpose |
 |---|---|
 | `sugya.cpp` | C++ compiler and assembly emitter |
-| `runtime.c` | Allocation, reference counting, text, input, and printing |
+| `runtime.c` | Allocation, reference counting, text, arrays, input, and printing |
 | `sugya` | Shell launcher for run, asm, and build |
 | `sugya.cmd` | Native Windows launcher using `cl` and `ml64` |
 | `test.sh` | Regression test suite |

@@ -55,6 +55,8 @@ behavior is explicitly described elsewhere in this guide.
 | Multiple classes | ✅ | More than one class can be declared in one program. |
 | Multiple independent instances | ✅ | Separate constructor calls allocate separate objects. |
 | Objects as properties | ✅ | Chained access such as `א.בית.עיר` is supported. |
+| Arrays | ✅ | Built-in growable `סדרא` of integers, text or objects. |
+| Nested arrays | Planned | An array cannot hold another array. |
 | Objects as function arguments | ✅ | Parameters may be typed as text or a class. |
 | Returning objects from functions | ✅ | A return type precedes the function name. |
 
@@ -76,7 +78,9 @@ The important pieces are:
 - `expr()` — expression code generation
 - `callFunction()` — call setup and argument placement
 - `construct()` — object allocation and constructor field setup
-- `primary()` — operands and chains of fields and method calls
+- `primary()` — operands and chains of fields, elements and method calls
+- `createArray()`, `arrayLiteral()` and `arrayMethod()` — built-in arrays
+- `assignThroughIndex()` — assignment to an element, or to a field beyond one
 - `fieldOffset()` — class field lookup
 - `cleanup()` — local reference release
 - `Target` — the interface between the compiler and a backend
@@ -98,6 +102,7 @@ store declarations and generated state.
 - reference counting
 - UTF-8 string copying
 - string joining
+- array growth, access and bounds checks
 - printing
 
 The runtime is linked into every generated executable.
@@ -271,8 +276,9 @@ The compiler uses a small static type system.
 
 ### Integer and text
 
-The `types` map records the type of each variable: `מנינא`, `מילתא` or a class
-name. `managed()` is true for text and objects, which are counted references.
+The `types` map records the type of each variable: `מנינא`, `מילתא`, a class
+name, or `סדרא` followed by one of these. `managed()` is true for all but
+`מנינא`: text, objects and arrays are counted references.
 
 Variables cannot change type after declaration.
 
@@ -296,7 +302,18 @@ computed at compile time from the field order.
 
 Fields may only refer to classes declared earlier. This keeps the object graph
 acyclic, so reference counting cannot leak. Allowing self-referential classes
-requires both a null value and a plan for cycles.
+requires both a null value and a plan for cycles. The element class of an array
+field follows the same rule.
+
+### Arrays
+
+Arrays are implemented by runtime calls, so backends have no array instructions.
+A new runtime function also needs an `EXTERN` line in `WindowsX86::header()`.
+
+The runtime consumes the array reference it receives, so `primary()` retains a
+borrowed array first. This keeps the array alive while an index or value is
+evaluated. An element assignment evaluates the array, the index and then the
+value. A plain field assignment instead walks its path after the value.
 
 ### Functions
 
@@ -349,6 +366,11 @@ a reference-counted text value or object.
 
 The runtime uses this mask to release those fields when the object reaches zero
 references.
+
+The two highest mask bits are reserved for arrays. One marks an array and the
+other marks counted elements. The fields of an array are its length, its capacity
+and a pointer to a separate buffer, which can move when the array grows. Generated
+code never reads them.
 
 If a new reference-bearing field type is added, update:
 
@@ -623,7 +645,7 @@ Before adding a feature, inspect:
 Potential future features include:
 
 - inheritance
-- arrays or collections
+- nested arrays or other collections
 - object equality
 
 These features require a deliberate ownership and layout design. Do not add
@@ -635,7 +657,7 @@ The current implementation intentionally does not support:
 
 - self-referential classes
 - inheritance
-- arrays or collections
+- nested arrays or collections other than arrays
 - modules or imports
 - a separate intermediate representation
 - general optimization or register allocation

@@ -307,7 +307,16 @@ struct WindowsX86: X86 {
             "EXTERN sugya_print:PROC\n"
             "EXTERN sugya_read:PROC\n"
             "EXTERN sugya_div_error:PROC\n"
-            "EXTERN sugya_print_number:PROC\n";
+            "EXTERN sugya_print_number:PROC\n"
+            "EXTERN sugya_array:PROC\n"
+            "EXTERN sugya_array_of:PROC\n"
+            "EXTERN sugya_extend:PROC\n"
+            "EXTERN sugya_add:PROC\n"
+            "EXTERN sugya_pop:PROC\n"
+            "EXTERN sugya_length:PROC\n"
+            "EXTERN sugya_get:PROC\n"
+            "EXTERN sugya_set:PROC\n"
+            "EXTERN sugya_set_field:PROC\n";
     }
     string footer() override { return ".data\n"; }
     string literal(string label,string bytes) override {
@@ -484,10 +493,30 @@ struct Compiler {
     vector<Block> blocks;
     ostringstream literals;
 
-    // A type is מנינא, מילתא or a class name. All but מנינא are counted references.
+    // A type is מנינא, מילתא, a class name, or סדרא followed by one of these.
+    // All but מנינא are counted references.
     using Type=string;
     const Type integer="מנינא", textual="מילתא";
+    const Type arrayPrefix="סדרא ";
     bool managed(const Type& t) { return t!=integer; }
+    bool isArray(const Type& t) { return t.rfind(arrayPrefix,0)==0; }
+    // The element type of an array, or the type itself.
+    Type element(const Type& t) { return isArray(t)?t.substr(arrayPrefix.size()):t; }
+    bool known(const Type& t) {
+        Type base=element(t);
+        return base==integer || base==textual || classes.count(base);
+    }
+    // Objects and arrays cannot be printed or joined.
+    void plain(const Type& t,string error) {
+        if(t!=integer && t!=textual) throw runtime_error(error+t);
+    }
+    Type typeName() {
+        string name=next();
+        if(name!="סדרא") return name;
+        name=next();
+        if(name=="סדרא") throw runtime_error("אין סדרא בתוך סדרא");
+        return arrayPrefix+name;
+    }
     struct Variable { string name; Type type; };
     struct Function { string label; vector<Variable> args; Type returns; int line; };
     map<string,Function> functions;
@@ -522,6 +551,92 @@ struct Compiler {
         target.argument(1,mask);
         target.runtime("sugya_object");
         for(size_t i=fields.size();i>0;--i) target.popField(16+8*(i-1));
+    }
+    // סדרא has been read: an element type and an optional initial length follow.
+    Type createArray() {
+        --pos;
+        Type type=typeName(), item=element(type);
+        if(!known(type)) throw runtime_error("סוג לא מוכר "+item);
+        expect("(");
+        if(take(")")) target.number(0);
+        else {
+            if(classes.count(item)) throw runtime_error("אין ערך התחלתי לסוג "+item);
+            number(expr());
+            expect(")");
+        }
+        target.resultArgument();
+        target.argument(1,managed(item));
+        target.runtime("sugya_array");
+        return type;
+    }
+    // [ has been read. The first element decides the type.
+    Type arrayLiteral() {
+        if(peek()=="]") throw runtime_error("סדרא ריקה צריכה סוג, כגון סדרא מנינא()");
+        Type item=expr();
+        if(isArray(item)) throw runtime_error("אין סדרא בתוך סדרא");
+        target.resultArgument();
+        target.argument(1,managed(item));
+        target.runtime("sugya_array_of");
+        while(take(",")) {
+            target.push();
+            if(expr()!=item) throw runtime_error("סוג איבר שגוי, נדרש "+item);
+            target.joinArguments(0);
+            target.runtime("sugya_extend");
+        }
+        expect("]");
+        return arrayPrefix+item;
+    }
+    // The array is an owned result, and the runtime consumes it.
+    Type arrayMethod(const Type& type,string name) {
+        Type item=element(type);
+        if(name=="הוסף") {
+            target.push();
+            if(expr()!=item) throw runtime_error("סוג איבר שגוי, נדרש "+item);
+            expect(")");
+            target.joinArguments(0);
+            target.runtime("sugya_add");
+            return integer;
+        }
+        if(name!="מנין" && name!="שלוף") throw runtime_error("פעולה לא מוכרת "+type+"."+name);
+        expect(")");
+        target.resultArgument();
+        target.runtime(name=="מנין"?"sugya_length":"sugya_pop");
+        return name=="מנין"?integer:item;
+    }
+    // Assign to an element, or to a field of an object reached through one.
+    // The container is held while the index and then the value are evaluated.
+    void assignThroughIndex(size_t start,size_t equals) {
+        size_t last=equals-1;
+        bool indexed=tokens[last]=="]";
+        if(indexed) {
+            for(int depth=1;depth && last>start;) {
+                --last;
+                if(tokens[last]=="]") ++depth;
+                else if(tokens[last]=="[") --depth;
+            }
+        } else --last;
+        if(last<=start || tokens[last]!=(indexed?"[":".")) throw runtime_error("יעד השמה לא חוקי");
+        pos=start;
+        chainEnd=last;
+        Type type=primary();
+        chainEnd=string::npos;
+        if(pos!=last || calledInChain) throw runtime_error("יעד השמה לא חוקי");
+        target.push();
+        ++pos;
+        if(indexed) {
+            if(!isArray(type)) throw runtime_error("אין איברים לסוג "+type);
+            type=element(type);
+            number(expr());
+            expect("]");
+        } else target.number((fieldOffset(type,identifier())-16)/8);
+        target.push();
+        expect("=");
+        Type actual=expr();
+        if(actual!=type) throw runtime_error("אין להשים "+actual+" במקום "+type);
+        target.push();
+        target.prepareCall(3);
+        for(int i=2;i>=0;--i) target.popArgument(i);
+        target.runtime(indexed?"sugya_set":"sugya_set_field");
     }
     // Release the object saved on top of the stack, keeping the result.
     void releaseSaved() {
@@ -561,7 +676,7 @@ struct Compiler {
         string name=next();
         unsigned char c=name[0];
         if (!(isalpha(c)||c=='_'||c>=128) || name=="יהא" || name=="הדרן" ||
-            name=="תא" || name=="כל" || name=="אי" || name=="מהלך" || name=="אמר" || name=="הדר" || name=="ואי" || name=="פוק" || name=="זיל" || name=="אין" || name=="לאו" || name=="בעי" || name=="צרף" || name=="מינא")
+            name=="תא" || name=="כל" || name=="אי" || name=="מהלך" || name=="אמר" || name=="הדר" || name=="ואי" || name=="פוק" || name=="זיל" || name=="אין" || name=="לאו" || name=="בעי" || name=="צרף" || name=="מינא" || name=="סדרא")
             throw runtime_error("שם לא חוקי");
         return name;
     }
@@ -681,11 +796,15 @@ struct Compiler {
     }
     // Whether the last primary ended in a call and so may stand as a statement.
     bool called=false;
-    // An operand followed by any chain of fields and method calls.
+    // Whether any link of the last chain was a call.
+    bool calledInChain=false;
+    // Where to stop a chain early, for the container of an assigned element.
+    size_t chainEnd=string::npos;
+    // An operand followed by any chain of fields, elements and method calls.
     // Variables and their fields are borrowed until the end of the chain.
     Type primary() {
         Type type=integer;
-        bool owned=false, variable=false, call=false;
+        bool owned=false, variable=false, call=false, anyCall=false;
         if (take("(")) { type=expr(); expect(")"); owned=managed(type); }
         else {
             string t=next();
@@ -701,7 +820,9 @@ struct Compiler {
                 literals<<target.literal(label,t.substr(1));
                 target.stringArgument(label);
                 target.runtime("sugya_copy");
-            } else if (t=="בעי") {
+            } else if (t=="סדרא") { type=createArray(); owned=true; }
+            else if (t=="[") { type=arrayLiteral(); owned=true; }
+            else if (t=="בעי") {
                 expect("("); expect(")");
                 target.runtime("sugya_read");
             } else if (t=="אין" || t=="לאו") target.number(t=="אין");
@@ -720,9 +841,30 @@ struct Compiler {
                 variable=true;
             }
         }
-        while(take(".")) {
+        anyCall=call;
+        while(pos!=chainEnd && (peek()=="." || peek()=="[")) {
+            if(take("[")) {
+                if(!isArray(type)) throw runtime_error("אין איברים לסוג "+type);
+                // The index may replace the variable or field holding the array.
+                if(!owned) retain();
+                target.push();
+                number(expr());
+                expect("]");
+                target.joinArguments(0);
+                target.runtime("sugya_get");
+                type=element(type);
+                owned=managed(type);
+                variable=call=false;
+                continue;
+            }
+            expect(".");
             string member=identifier();
-            if(take("(")) {
+            if(isArray(type) && take("(")) {
+                if(!owned) retain();
+                type=arrayMethod(type,member);
+                owned=managed(type);
+                call=anyCall=true;
+            } else if(take("(")) {
                 if(!classes.count(type)) throw runtime_error("אין פעולות לסוג "+type);
                 // The call may replace the field that holds a borrowed receiver.
                 if(!owned && !variable) { retain(); owned=true; }
@@ -730,7 +872,7 @@ struct Compiler {
                 callFunction(name,true,owned);
                 type=functions.at(name).returns;
                 owned=managed(type);
-                call=true;
+                call=anyCall=true;
             } else {
                 int offset=fieldOffset(type,member);
                 if(owned) target.push();
@@ -746,6 +888,7 @@ struct Compiler {
         }
         if(managed(type) && !owned) retain();
         called=call;
+        calledInChain=anyCall;
         return type;
     }
     void retain() {
@@ -765,7 +908,7 @@ struct Compiler {
                 next();
                 target.push();
                 Type right=expr(prec+1);
-                for(auto& t:{type,right}) if(classes.count(t)) throw runtime_error("אין לצרף מופע "+t);
+                for(auto& t:{type,right}) plain(t,"אין לצרף ");
                 target.joinArguments(int(managed(type))+2*int(managed(right)));
                 target.runtime("sugya_join");
                 type=textual;
@@ -800,7 +943,7 @@ struct Compiler {
         } else if (take("תא")) {
             expect("שמע"); expect("(");
             Type type=expr();
-            if(classes.count(type)) throw runtime_error("אין להדפיס מופע "+type);
+            plain(type,"אין להדפיס ");
             if (type==textual) {
                 target.resultArgument();
                 target.runtime("sugya_print");
@@ -844,7 +987,16 @@ struct Compiler {
             string name=identifier();
             vector<string> path;
             if(!declare) while(take(".")) path.push_back(identifier());
-            if(!declare && peek()=="(") {
+            if(!declare && peek()=="[") {
+                size_t equals=pos;
+                while(equals<tokens.size() && tokens[equals]!="=") ++equals;
+                if(equals<tokens.size()) {
+                    assignThroughIndex(start,equals);
+                    if(!peek().empty()) throw runtime_error("מילה מיותרת "+peek());
+                    return;
+                }
+            }
+            if(!declare && (peek()=="(" || peek()=="[")) {
                 pos=start;
                 Type type=primary();
                 if(!called) throw runtime_error("ציפיתי לקריאה לפעולה");
@@ -944,8 +1096,8 @@ struct Compiler {
                 if(!take(")")) {
                     do {
                         // Fields refer only to earlier classes, so objects never form cycles.
-                        Type type=next();
-                        if(type!=integer && type!=textual && (type==owner || !classes.count(type)))
+                        Type type=typeName();
+                        if(element(type)==owner || !known(type))
                             throw runtime_error("סוג שדה חייב להיות מוגדר קודם: "+type);
                         string key=identifier();
                         for(auto& f:fields) if(f.name==key) throw runtime_error("שדה כפול");
@@ -965,7 +1117,7 @@ struct Compiler {
                 if (nesting || !current.empty()) throw runtime_error("פעולה בתוך בלוק");
                 if (!take("מהלך")) { expect("אמר"); expect("רב"); }
                 Type returns=integer;
-                if(pos+1<tokens.size() && tokens[pos+1]!="(") returns=next();
+                if(pos+1<tokens.size() && tokens[pos+1]!="(") returns=typeName();
                 current=identifier();
                 if(!owner.empty()) { current=owner+"."+current; owners[current]=owner; }
                 else if(classes.count(current)) throw runtime_error("שם כפול");
@@ -976,7 +1128,7 @@ struct Compiler {
                 if (!take(")")) {
                     do {
                         Type type=integer;
-                        if(pos+1<tokens.size() && tokens[pos+1]!="," && tokens[pos+1]!=")") type=next();
+                        if(pos+1<tokens.size() && tokens[pos+1]!="," && tokens[pos+1]!=")") type=typeName();
                         auto arg=identifier();
                         for (auto& a:f.args) if (a.name==arg) throw runtime_error("פרמטר כפול");
                         f.args.push_back({arg,type});
@@ -999,11 +1151,11 @@ struct Compiler {
         // Signatures may name classes declared later, so check them here.
         for(auto& item:functions) {
             line=item.second.line;
-            auto known=[&](const Type& t) {
-                if(t!=integer && t!=textual && !classes.count(t)) throw runtime_error("סוג לא מוכר "+t);
+            auto check=[&](const Type& t) {
+                if(!known(t)) throw runtime_error("סוג לא מוכר "+t);
             };
-            known(item.second.returns);
-            for(auto& a:item.second.args) known(a.type);
+            check(item.second.returns);
+            for(auto& a:item.second.args) check(a.type);
         }
         ostringstream output;
         output<<target.header();
