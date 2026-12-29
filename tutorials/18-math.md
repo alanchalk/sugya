@@ -17,7 +17,7 @@ you need it. `אייתי` ("bring") imports it, at the top of the file:
 תא שמע(חושבנא.אקראי(1, 6))
 ```
 
-`אקראי` ("random") returns a number from 1 to 6, and both ends are possible. Run the
+&lrm;`אקראי` ("random") returns a number from 1 to 6, and both ends are possible. Run the
 program a few times. The result changes.
 
 Now the computer can choose a secret number, and you have a game:
@@ -67,12 +67,12 @@ Use a seed while you look for a mistake, and remove it when you finish.
 
 The Gemara in Sukkah 8a uses two rules:
 
-- **כל שיש בהיקפו שלשה טפחים יש בו רוחב טפח.** A circle that is 3 around is 1 across.
+- &lrm;**כל שיש בהיקפו שלשה טפחים יש בו רוחב טפח.** A circle that is 3 around is 1 across.
   This ratio is called π.
-- **כל אמתא בריבועא אמתא ותרי חומשי באלכסונא.** A square with a side of 1 has a
+- &lrm;**כל אמתא בריבועא אמתא ותרי חומשי באלכסונא.** A square with a side of 1 has a
   diagonal of 1⅖. This ratio is √2.
 
-`פאי` multiplies a number by the first, and `אלכסון` ("diagonal") by the second:
+&lrm;`פאי` multiplies a number by the first, and `אלכסון` ("diagonal") by the second:
 
 ```text
 לשנא דארמית
@@ -166,7 +166,7 @@ difference when you need precision.
 
 ## Step 6: tools for whole numbers
 
-`מחלק` finds the largest number that divides two others. With it, you can reduce a
+&lrm;`מחלק` finds the largest number that divides two others. With it, you can reduce a
 fraction:
 
 ```text
@@ -198,7 +198,7 @@ The import is known inside functions too. There are more tools like this one:
 | `עצרת(נ)` | 1 × 2 × 3 ... up to `נ` | `עצרת(5)` is 120 |
 | `ראשוני(נ)` | 1 if the number is prime | `ראשוני(7)` is 1 |
 
-`סינוס` and `קוסינוס` take an angle in degrees and a radius, and tell you where a point
+&lrm;`סינוס` and `קוסינוס` take an angle in degrees and a radius, and tell you where a point
 on a circle is. They are useful with [drawing](14-drawing.md), for example for the hand
 of a clock.
 
@@ -242,9 +242,9 @@ Asking for something that does not exist, such as the root of a negative number:
 
 ## Remember
 
-- `אייתי חושבנא` goes at the top of the file.
-- `אקראי(1, 6)` includes both 1 and 6, and `זרע` repeats the same numbers.
-- `פאי` is 3 and `אלכסון` is 1⅖, as in the Gemara.
+- &lrm;`אייתי חושבנא` goes at the top of the file.
+- &lrm;`אקראי(1, 6)` includes both 1 and 6, and `זרע` repeats the same numbers.
+- &lrm;`פאי` is 3 and `אלכסון` is 1⅖, as in the Gemara.
 - For more digits, calculate in a smaller unit.
 
 ## Questions
@@ -326,7 +326,7 @@ you expect?
 About 167. There are 36 possible pairs, and 6 of them give 7: that is one in six. Your
 result will be a little different each time.
 
-`אקראי(2, 12)` would not be the same. It makes 2 as likely as 7, but with two dice only
+&lrm;`אקראי(2, 12)` would not be the same. It makes 2 as likely as 7, but with two dice only
 one pair gives 2.
 
 </details>
@@ -337,4 +337,4 @@ For a finished program that uses this lesson, see
 
 ---
 
-Previous: [Under the hood](17-machine.md) | [All lessons](README.md)
+Previous: [Under the hood](17-machine.md) | [All lessons](README.md) | Next: [Constructors and private members](19-constructors.md)

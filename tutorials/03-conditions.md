@@ -30,7 +30,7 @@ know why. Anything that is not a whole number stops the program with an error.
 
 ## Step 2: do something only if
 
-`אי` ("if") is followed by a condition and a **block**, which is the part between
+&lrm;`אי` ("if") is followed by a condition and a **block**, which is the part between
 `{` and `}`. The block runs only when the condition is true. `טפי` means "greater
 than":
 
@@ -67,7 +67,7 @@ These are the comparisons:
 
 ## Step 3: otherwise
 
-`ואי לאו` ("and if not") adds a second block for when the condition is false.
+&lrm;`ואי לאו` ("and if not") adds a second block for when the condition is false.
 Exactly one of the two runs:
 
 ```text
@@ -226,9 +226,9 @@ Create it above the `אי`, and only change it inside:
 
 ## Remember
 
-- `בעי()` reads one whole number.
-- `אי` runs its block if the condition is true, and `ואי לאו` if it is false.
-- `ובהדי` needs both sides, and `או` needs one.
+- &lrm;`בעי()` reads one whole number.
+- &lrm;`אי` runs its block if the condition is true, and `ואי לאו` if it is false.
+- &lrm;`ובהדי` needs both sides, and `או` needs one.
 - Test the number at the edge of each condition.
 
 ## Questions

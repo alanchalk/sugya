@@ -20,10 +20,10 @@ Ubuntu, install it with `sudo apt install libgtk-3-dev pkg-config`.
 
 Run it. An empty window opens. Close it, and Terminal shows `להתראות`.
 
-- **`אייתי כוותא`** ("bring a window") makes windows available. It must be at the
+- &lrm;**`אייתי כוותא`** ("bring a window") makes windows available. It must be at the
   top, right after the first line. From then on `כוותא` is an object with methods.
-- **`כוותא.התחל(title, width, height)`** opens the window. Call it once.
-- **`כוותא.פעיל()`** ("active") waits until something happens, such as a click or a
+- &lrm;**`כוותא.התחל(title, width, height)`** opens the window. Call it once.
+- &lrm;**`כוותא.פעיל()`** ("active") waits until something happens, such as a click or a
   key. It returns true as long as the window is open.
 
 So the loop runs until the user closes the window, and then the program continues
@@ -44,7 +44,7 @@ The body of the loop describes what is in the window, from top to bottom:
 }
 ```
 
-`כוותא.כתוב` ("write") puts text in the window. The second value is optional, and is
+&lrm;`כוותא.כתוב` ("write") puts text in the window. The second value is optional, and is
 the size of the letters. It takes only text, so join a number to text first:
 `"" צרף מנין`.
 
@@ -83,7 +83,7 @@ most important idea in all the lessons about windows:
 
 > The variables are the truth. The window only shows them.
 
-`יהא מנין` is above the loop, and it has to be. What would happen if you could set it
+&lrm;`יהא מנין` is above the loop, and it has to be. What would happen if you could set it
 to 0 inside? Every frame would forget the clicks.
 
 ## Step 4: something that appears
@@ -107,7 +107,7 @@ draw it. An `אי` is enough:
 }
 ```
 
-`גלוי` ("visible") is true or false, and `לא גלוי` turns it around.
+&lrm;`גלוי` ("visible") is true or false, and `לא גלוי` turns it around.
 
 Compare the two `אי`. The first asks what **just happened**, and is true for a
 moment. The second asks how things **are**, and stays true. A common mistake is to
@@ -162,7 +162,7 @@ answer there, the window is frozen. In a window, use a field.
 
 - Import, open, loop while `כוותא.פעיל()`.
 - Each frame draws the whole window from the variables.
-- `כפתור` is true for the moment of the click. To remember it, change a variable.
+- &lrm;`כפתור` is true for the moment of the click. To remember it, change a variable.
 - Give a field its text, and store what it returns.
 
 ## Questions

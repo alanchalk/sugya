@@ -28,7 +28,7 @@ false:
 }
 ```
 
-`זיתים` means "olives". A slider holds a number between two limits:
+&lrm;`זיתים` means "olives". A slider holds a number between two limits:
 
 ```text
 לשנא דארמית
@@ -54,7 +54,7 @@ These are the components that hold a value:
 
 ## Step 2: choose from a list
 
-`בחירה` takes a list of text. It returns a position, and not the text itself:
+&lrm;`בחירה` takes a list of text. It returns a position, and not the text itself:
 
 ```text
 לשנא דארמית
@@ -136,7 +136,7 @@ new line. So one row is enough for a whole form with labels on one side:
 }
 ```
 
-`כוותא.גמיש(280, 160)` ("flexible") lets the user resize the window, but not make it
+&lrm;`כוותא.גמיש(280, 160)` ("flexible") lets the user resize the window, but not make it
 smaller than this. Try it. The layout adapts by itself, because every frame
 calculates it again.
 
@@ -176,9 +176,9 @@ when it is full:
 
 Two details are easy to miss:
 
-- `נ ליהוי 0` is **inside** the window loop. Every frame draws the whole list from
+- &lrm;`נ ליהוי 0` is **inside** the window loop. Every frame draws the whole list from
   its beginning. Without this line, the list would be visible for one frame only.
-- `חדשה ליהוי ""` empties the field. The field shows what the variable says, so to
+- &lrm;`חדשה ליהוי ""` empties the field. The field shows what the variable says, so to
   change a field, change its variable.
 
 ## Common mistake
@@ -191,8 +191,8 @@ its end.
 ## Remember
 
 - Every component: give the value, store the result.
-- `בחירה` returns a position, which you can use in several lists.
-- `שורה`, `עמודה` and `גלילה` each end with `סוף`.
+- &lrm;`בחירה` returns a position, which you can use in several lists.
+- &lrm;`שורה`, `עמודה` and `גלילה` each end with `סוף`.
 - Draw a list with a loop that starts at 0 in every frame.
 
 ## Questions
@@ -204,7 +204,7 @@ first?
 <details>
 <summary>Solution</summary>
 
-`כוותא.שורה([3, 1])`, with the field first. A row starts at the right, so the first
+&lrm;`כוותא.שורה([3, 1])`, with the field first. A row starts at the right, so the first
 part is the one on the right.
 
 </details>

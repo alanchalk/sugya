@@ -23,7 +23,7 @@ Start with something you know:
 2
 ```
 
-`ב` received a copy of the number, so `א` is still 1.
+&lrm;`ב` received a copy of the number, so `א` is still 1.
 
 ## Step 2: objects are shared
 
@@ -64,8 +64,8 @@ Here `מונה(...)` appears once, so there is one counter.
 
 These two lines look alike, but do very different things:
 
-- `ב.ערך ליהוי 100` changes **the object**. Everyone who shares it sees this.
-- `ב ליהוי מונה(100)` changes **the variable**. It now leads to another object.
+- &lrm;`ב.ערך ליהוי 100` changes **the object**. Everyone who shares it sees this.
+- &lrm;`ב ליהוי מונה(100)` changes **the variable**. It now leads to another object.
 
 ```text
 לשנא דארמית
@@ -179,7 +179,7 @@ Two objects, because the class is called twice.
 5
 ```
 
-`ג` shares the second object, and changes it to 5. Then `ב` moves to the first
+&lrm;`ג` shares the second object, and changes it to 5. Then `ב` moves to the first
 object, but `ג` stays with the second.
 
 </details>
@@ -239,7 +239,7 @@ Why does it print 7, and how can you correct it?
 <details>
 <summary>Solution</summary>
 
-`מ` is the function's own variable. `מ ליהוי מונה(0)` makes it lead to a new object,
+&lrm;`מ` is the function's own variable. `מ ליהוי מונה(0)` makes it lead to a new object,
 but `א` still leads to the old one. Change the object instead:
 
 ```text
