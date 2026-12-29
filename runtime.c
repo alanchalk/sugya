@@ -12,6 +12,9 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <shellapi.h>
+#include <io.h>
+#pragma comment(lib,"shell32")
 static UINT previous_page;
 static void restore_console(void) {
     fflush(stdout);
@@ -26,6 +29,12 @@ static void utf8_console(void) {
 }
 #else
 static void utf8_console(void) {}
+#include <unistd.h>
+#include <sys/stat.h>
+#include <sys/time.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#endif
 #endif
 
 void sugya_div_error(void) {
@@ -44,16 +53,6 @@ static int parse_number(const char *s,long long *n) {
     return !*end;
 }
 
-long long sugya_read(void) {
-    char buf[256];
-    long long n;
-    fflush(stdout);
-    if (fgets(buf,sizeof buf,stdin) && (strchr(buf,'\n') || feof(stdin)) && parse_number(buf,&n))
-        return n;
-    utf8_console();
-    fputs("קשיא: נדרש מספר שלם\n",stderr);
-    exit(1);
-}
 
 #include <stdint.h>
 // Strings, objects and arrays start with a reference count and a field mask.
@@ -500,6 +499,236 @@ static double sine(long long degrees) {
 }
 long long sugya_math_sine(long long degrees,long long radius){return rounded(sine(degrees)*(double)radius);}
 long long sugya_math_cosine(long long degrees,long long radius){return sugya_math_sine(degrees%360+90,radius);}
+
+// Input, one byte at a time. A Windows console gives Hebrew only as UTF-16, so a
+// line typed there is read as such and converted.
+static int peeked=-2; // -2 if no byte is waiting
+static int read_byte(void) {
+#ifdef _WIN32
+    static char typed[4*1024];
+    static int length,position;
+    HANDLE input=GetStdHandle(STD_INPUT_HANDLE);
+    DWORD mode,count;
+    if(GetConsoleMode(input,&mode)) {
+        if(position==length) {
+            static WCHAR wide[1024];
+            static int kept; // half of a character that did not fit
+            if(!ReadConsoleW(input,wide+kept,1024-kept,&count,NULL) || !count) return EOF;
+            int units=kept+(int)count;
+            if(wide[0]==26) return EOF; // Control-Z
+            kept=units>1 && IS_HIGH_SURROGATE(wide[units-1]);
+            length=WideCharToMultiByte(CP_UTF8,0,wide,units-kept,typed,sizeof typed,NULL,NULL);
+            if(kept) wide[0]=wide[units-1];
+            position=0;
+            if(!length) return EOF;
+        }
+        return (unsigned char)typed[position++];
+    }
+#endif
+    return getchar();
+}
+static int peek_byte(void) {
+    if(peeked==-2) peeked=read_byte();
+    return peeked;
+}
+static int next_byte(void) {
+    int c=peek_byte();
+    if(c!=EOF) peeked=-2;
+    return c;
+}
+// Bytes that will become a text.
+typedef struct { char *bytes; size_t length,capacity; } Buffer;
+static void add_byte(Buffer *b,int c) {
+    if(!c) fail("תו אפס אינו יכול להיות במילתא");
+    if(b->length==b->capacity) {
+        if(b->capacity>SIZE_MAX/4) fail("אין די זיכרון");
+        b->capacity=b->capacity?b->capacity*2:128;
+        b->bytes=realloc(b->bytes,b->capacity);
+        if(!b->bytes) fail("אין די זיכרון");
+    }
+    b->bytes[b->length++]=(char)c;
+}
+static Value *buffer_text(Buffer *b) {
+    Value *v=new_text(b->length?b->bytes:"",b->length);
+    free(b->bytes);
+    return v;
+}
+long long sugya_world_more(void){fflush(stdout);return peek_byte()!=EOF;}
+// One line without its end.
+Value *sugya_world_line(void) {
+    Buffer b={0};
+    int c;
+    if(!sugya_world_more()) fail("אין עוד קלט");
+    while((c=next_byte())!=EOF && c!='\n') add_byte(&b,c);
+    if(b.length && b.bytes[b.length-1]=='\r') --b.length;
+    return buffer_text(&b);
+}
+long long sugya_read(void) {
+    long long n=0;
+    int valid=0;
+    if(sugya_world_more()) {
+        Value *line=sugya_world_line();
+        valid=parse_number(data(line),&n);
+        sugya_release(line);
+    }
+    if(!valid) fail("נדרש מספר שלם");
+    return n;
+}
+
+#ifdef _WIN32
+// Windows takes and gives names as UTF-16.
+static WCHAR *wide_text(const char *s) {
+    int n=MultiByteToWideChar(CP_UTF8,0,s,-1,NULL,0);
+    WCHAR *w=n?malloc((size_t)n*sizeof *w):NULL;
+    if(!w) fail("אין די זיכרון");
+    MultiByteToWideChar(CP_UTF8,0,s,-1,w,n);
+    return w;
+}
+static Value *from_wide(const WCHAR *w) {
+    int n=WideCharToMultiByte(CP_UTF8,0,w,-1,NULL,0,NULL,NULL);
+    if(!n) fail("אין די זיכרון");
+    Value *v=alloc_value((size_t)n,0);
+    WideCharToMultiByte(CP_UTF8,0,w,-1,data(v),n,NULL,NULL);
+    return v;
+}
+#endif
+// The arguments of the program, without its own name.
+Value *sugya_world_arguments(void) {
+    Value *result=sugya_array(0,1);
+#ifdef _WIN32
+    int count;
+    WCHAR **values=CommandLineToArgvW(GetCommandLineW(),&count);
+    if(!values) fail("אין די זיכרון");
+    for(int i=1;i<count;++i) append(result,(intptr_t)from_wide(values[i]));
+    LocalFree(values);
+#elif defined(__APPLE__)
+    char **values=*_NSGetArgv();
+    for(int i=1;i<*_NSGetArgc();++i) append(result,(intptr_t)sugya_copy(values[i]));
+#else
+    // Each argument in this file ends with a zero byte.
+    FILE *f=fopen("/proc/self/cmdline","rb");
+    if(!f) fail("אין גישה לארגומנטים");
+    Buffer b={0};
+    int c,first=1;
+    while((c=getc(f))!=EOF) {
+        if(c) { add_byte(&b,c); continue; }
+        Value *v=buffer_text(&b);
+        b=(Buffer){0};
+        if(first) sugya_release(v); else append(result,(intptr_t)v);
+        first=0;
+    }
+    free(b.bytes);
+    fclose(f);
+#endif
+    return result;
+}
+// Empty if there is no such variable.
+Value *sugya_world_variable(Value *name) {
+#ifdef _WIN32
+    WCHAR *w=wide_text(data(name)),*found=_wgetenv(w);
+    Value *v=found?from_wide(found):sugya_copy("");
+    free(w);
+#else
+    const char *found=getenv(data(name));
+    Value *v=sugya_copy(found?found:"");
+#endif
+    sugya_release(name);
+    return v;
+}
+// Milliseconds since the start of 1970.
+long long sugya_world_time(void) {
+#ifdef _WIN32
+    FILETIME t;
+    GetSystemTimeAsFileTime(&t);
+    // Windows counts tenths of a microsecond since 1601.
+    return (long long)((((unsigned long long)t.dwHighDateTime<<32|t.dwLowDateTime)-116444736000000000ULL)/10000);
+#else
+    struct timeval t;
+    gettimeofday(&t,NULL);
+    return (long long)t.tv_sec*1000+t.tv_usec/1000;
+#endif
+}
+long long sugya_world_error(Value *v) {
+    utf8_console();
+    fflush(stdout);
+    fprintf(stderr,"%s\n",data(v));
+    sugya_release(v);
+    return 0;
+}
+long long sugya_world_exit(long long status) {
+    if(status<0 || status>255) fail("קוד הסיום צריך להיות בין 0 ל־255");
+    exit((int)status);
+}
+
+static void file_fail(const char *action,Value *path) {
+    const char *reason=strerror(errno);
+    utf8_console();
+    fflush(stdout);
+    fprintf(stderr,"קשיא: %s %s (%s)\n",action,data(path),reason);
+    exit(1);
+}
+static FILE *open_file(Value *path,const char *mode) {
+#ifdef _WIN32
+    WCHAR *name=wide_text(data(path)),*how=wide_text(mode);
+    FILE *f=_wfopen(name,how);
+    free(name);
+    free(how);
+    return f;
+#else
+    return fopen(data(path),mode);
+#endif
+}
+Value *sugya_file_read(Value *path) {
+    static const char action[]="אין לקרוא את";
+    FILE *f=open_file(path,"rb");
+    if(!f) file_fail(action,path);
+    Buffer b={0};
+    int c;
+    while((c=getc(f))!=EOF) add_byte(&b,c);
+    if(ferror(f)) file_fail(action,path);
+    fclose(f);
+    sugya_release(path);
+    return buffer_text(&b);
+}
+static long long write_file(Value *path,Value *text,const char *mode) {
+    static const char action[]="אין לכתוב את";
+    FILE *f=open_file(path,mode);
+    if(!f) file_fail(action,path);
+    size_t n=strlen(data(text));
+    // A full disk may be reported only when the file is closed.
+    int written=fwrite(data(text),1,n,f)==n;
+    if(fclose(f) || !written) file_fail(action,path);
+    sugya_release(path);
+    sugya_release(text);
+    return 0;
+}
+long long sugya_file_write(Value *path,Value *text){return write_file(path,text,"wb");}
+long long sugya_file_append(Value *path,Value *text){return write_file(path,text,"ab");}
+long long sugya_file_exists(Value *path) {
+#ifdef _WIN32
+    WCHAR *name=wide_text(data(path));
+    int found=GetFileAttributesW(name)!=INVALID_FILE_ATTRIBUTES;
+    free(name);
+#else
+    struct stat status;
+    int found=!stat(data(path),&status);
+#endif
+    sugya_release(path);
+    return found;
+}
+// A file, but not a folder.
+long long sugya_file_remove(Value *path) {
+#ifdef _WIN32
+    WCHAR *name=wide_text(data(path));
+    int failed=_wunlink(name);
+    free(name);
+#else
+    int failed=unlink(data(path));
+#endif
+    if(failed) file_fail("אין למחוק את",path);
+    sugya_release(path);
+    return 0;
+}
 
 void sugya_print(Value *v){utf8_console();puts(data(v));sugya_release(v);}
 

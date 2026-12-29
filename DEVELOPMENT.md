@@ -96,7 +96,7 @@ store declarations and generated state.
 
 `runtime.c` contains operations that are difficult or unsafe to emit directly:
 
-- integer input
+- input, files, arguments and the environment
 - division errors
 - allocation
 - reference counting
@@ -132,6 +132,8 @@ object, since the state of the one window is in `window.c`. A call directly on
 &lrm;`חושבנא` is also imported this way, but its `sugya_math_` functions are in
 `runtime.c`, so using it does not link the window files. Add a function there and
 to `mathForms` in `importedMethod()`; its `EXTERN` line for Windows is automatic.
+`עלמא` (`sugya_world_`) and `כתבא` (`sugya_file_`) work in the same way. All input
+goes through `next_byte()`, so do not read `stdin` in another way.
 
 &lrm;`כל כמה ש` compiles like `אי`, since the loop around it provides the frames.
 
