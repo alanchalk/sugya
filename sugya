@@ -32,6 +32,7 @@ Options:
 Environment:
   SUGYA_ARCH            Default for --arch
   SUGYA_TRACE=1         Print reference counting to stderr while running
+  SUGYA_WINDOW_SCRIPT   Events for a window program to run without a window
 END
 }
 
@@ -109,7 +110,11 @@ case $arch in aarch64) arch=arm64;; esac
 case $arch in x86_64|arm64) ;; *) fail "Unsupported architecture: $arch";; esac
 # Apple's cc can build for either architecture. Elsewhere it builds for the host.
 link() {
-    if [ "$(uname -s)" = Darwin ]; then cc -arch "$arch" "$@"; else cc "$@"; fi
+    if [ "$(uname -s)" != Darwin ]; then cc "$@"
+    # Only programs that open a window need the macOS frameworks.
+    elif grep -q sugya_window_ "$dir/out.s"; then
+        cc -arch "$arch" "$@" -fobjc-arc "$home/window.m" -framework Cocoa -framework QuartzCore
+    else cc -arch "$arch" "$@"; fi
 }
 
 src=$(absolute "$1")

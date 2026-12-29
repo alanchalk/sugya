@@ -270,6 +270,45 @@ Read a signed integer with `בעי()`:
 תא שמע(מספר)
 ```
 
+### Windows and components (macOS)
+
+`כוותא` opens a window that the program paints itself. The loop body describes
+the whole window, and runs again after every key press or mouse event:
+
+```text
+לשנא דארמית
+יהא מנין ליהוי 0
+כוותא.התחל("מנין", 300, 120)
+כל כמה ד כוותא.פעיל() {
+    כוותא.כתוב("מנין: " צרף מנין, 20, 20, 24)
+    אי כוותא.כפתור("אוסיף", 20, 70, 120, 34) {
+        מנין ליהוי מנין אוסיף 1
+    }
+}
+```
+
+| Call | Meaning |
+|---|---|
+| `כוותא.התחל(כותרת, רוחב, גובה)` | open the window; once per program |
+| `כוותא.פעיל()` | show the frame and wait for input; 0 once closed |
+| `כוותא.צבע(אדום, ירוק, כחול)` | color for what follows, 0 to 255 each |
+| `כוותא.מלבן(א, ב, רוחב, גובה)` | filled rectangle |
+| `כוותא.כתוב(מילתא, א, ב, גודל)` | text, with its top left corner at `א`, `ב` |
+| `כוותא.רוחב(מילתא, גודל)` | width of text, for aligning it |
+| `כוותא.אופקי()`, `כוותא.אנכי()` | mouse position |
+| `כוותא.נלחץ(א, ב, רוחב, גובה)` | whether the area was just clicked |
+| `כוותא.כפתור(שם, א, ב, רוחב, גובה)` | button; 1 when clicked |
+| `כוותא.שדה(מילתא, א, ב, רוחב, גובה)` | text field; returns the edited text |
+
+Positions start at the top left corner. Each frame starts white, with black as
+the color.
+
+A component is a function that draws, and returns what happened. Pass its state
+in and store the result, as with the switch in
+[examples/window.sugya](examples/window.sugya).
+
+The window waits for input, so there is no animation yet. Its size is fixed.
+
 ## 6. Conditions and loops
 
 ### If and else
@@ -627,6 +666,7 @@ and final frees.
 |---|---|
 | `sugya.cpp` | C++ compiler and assembly emitter |
 | `runtime.c` | Allocation, reference counting, text, arrays, input, and printing |
+| `window.m` | The `כוותא` window, for macOS |
 | `sugya` | Command-line interface for macOS and Linux |
 | `sugya.cmd` | Native Windows launcher using `cl` and `ml64` |
 | `test.sh` | Regression test suite |

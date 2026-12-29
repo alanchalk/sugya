@@ -618,9 +618,9 @@ struct Compiler {
         target.runtime(name=="מנין"?"sugya_length":"sugya_pop");
         return name=="מנין"?integer:item;
     }
+    struct Method { string runtime; vector<Type> args; Type returns; };
     // The text is an owned result. The runtime consumes it and any text arguments.
     Type textMethod(string name) {
-        struct Method { string runtime; vector<Type> args; Type returns; };
         const Type list=arrayPrefix+textual;
         const map<string,Method> methods={
             {"מנין",{"length",{},integer}},
@@ -638,8 +638,32 @@ struct Compiler {
             {"חבר",{"join",{list},textual}}
         };
         if(!methods.count(name)) throw runtime_error("פעולה לא מוכרת "+textual+"."+name);
-        auto& m=methods.at(name);
         target.push();
+        return runtimeCall(name,"sugya_text_",methods.at(name),1);
+    }
+    // The window is not a value: כוותא is only a prefix for these calls.
+    Type windowMethod(string name) {
+#ifndef __APPLE__
+        throw runtime_error("כוותא נתמכת כעת רק ב־macOS");
+#endif
+        const map<string,Method> methods={
+            {"התחל",{"open",{textual,integer,integer},integer}},
+            {"פעיל",{"active",{},integer}},
+            {"צבע",{"color",{integer,integer,integer},integer}},
+            {"מלבן",{"rectangle",{integer,integer,integer,integer},integer}},
+            {"כתוב",{"write",{textual,integer,integer,integer},integer}},
+            {"רוחב",{"width",{textual,integer},integer}},
+            {"אופקי",{"mouse_x",{},integer}},
+            {"אנכי",{"mouse_y",{},integer}},
+            {"נלחץ",{"clicked",{integer,integer,integer,integer},integer}},
+            {"כפתור",{"button",{textual,integer,integer,integer,integer},integer}},
+            {"שדה",{"field",{textual,integer,integer,integer,integer},textual}}
+        };
+        if(!methods.count(name)) throw runtime_error("פעולה לא מוכרת כוותא."+name);
+        return runtimeCall(name,"sugya_window_",methods.at(name),0);
+    }
+    // Call a runtime function whose first arguments may already be saved.
+    Type runtimeCall(string name,string family,const Method& m,size_t saved) {
         for(size_t i=0;i<m.args.size();++i) {
             if(peek()==")" || (i && !take(","))) throw runtime_error("מספר ארגומנטים שגוי "+name);
             Type actual=expr();
@@ -647,10 +671,10 @@ struct Compiler {
             target.push();
         }
         if(!take(")")) throw runtime_error("מספר ארגומנטים שגוי "+name);
-        size_t count=m.args.size()+1;
+        size_t count=m.args.size()+saved;
         target.prepareCall(count);
         while(count) target.popArgument(--count);
-        target.runtime("sugya_text_"+m.runtime);
+        target.runtime(family+m.runtime);
         return m.returns;
     }
     // Assign to an element, or to a field of an object reached through one.
@@ -875,6 +899,13 @@ struct Compiler {
             else if (t=="בעי") {
                 expect("("); expect(")");
                 target.runtime("sugya_read");
+            } else if (t=="כוותא" && peek()=="." && !slots.count(t)) {
+                expect(".");
+                string name=identifier();
+                expect("(");
+                type=windowMethod(name);
+                owned=managed(type);
+                call=true;
             } else if (t=="אין" || t=="לאו") target.number(t=="אין");
             else if (isdigit((unsigned char)t[0])) {
                 size_t n;
