@@ -1,94 +1,230 @@
 # 6. Text
 
-Text can be stored, joined, passed to functions and returned.
+**You will learn to** join text, pass it to functions, look inside it, and compare
+it.
+
+You need: loops, and functions from [lesson 5](05-functions.md).
+
+## Step 1: join
+
+A variable can hold text, and `צרף` joins two values into one text:
 
 ```text
 לשנא דארמית
-מהלך מילתא חזור(מילתא קטע, פעמים) {
-    יהא תוצאה ליהוי ""
-    כל כמה ד פעמים טפי 0 {
-        תוצאה ליהוי תוצאה צרף קטע
-        פעמים ליהוי פעמים בציר 1
-    }
-    הדר תוצאה
-}
-
 יהא שם ליהוי "אביי"
 יהא גיל ליהוי 35
 תא שמע("שלמא " צרף שם)
 תא שמע(שם צרף " בן " צרף גיל)
-תא שמע("בעוד שנה " צרף (גיל אוסיף 1))
-תא שמע(חזור("=-", 5))
 ```
-
-The file is [examples/06-text.sugya](examples/06-text.sugya). Run it:
-
-```sh
-./sugya run tutorials/examples/06-text.sugya
-```
-
-It prints:
 
 ```text
 שלמא אביי
 אביי בן 35
-בעוד שנה 36
-=-=-=-=-=-
 ```
 
-## Joining
+Notice the spaces inside the quotes. `צרף` adds nothing of its own. A number
+becomes text automatically.
 
-`צרף` joins two values. Numbers become text automatically.
+## Step 2: adding is not joining
 
-`צרף` and `אוסיף` have the same priority and run from left to right, so
-parentheses matter in `צרף (גיל אוסיף 1)`: add first, then join.
-
-## Text in functions
-
-Two words name the basic types: `מילתא` is text and `מנינא` is a number. Write a
-type before the name it describes:
-
-```text
-מהלך מילתא חזור(מילתא קטע, פעמים) {
-```
-
-The function returns text, `קטע` is text, and `פעמים` has no type, so it is a
-number. A function that returns text must reach a `הדר` on every path.
-
-## Text methods
-
-Text has methods, called with a dot. Each returns a new value and leaves the
-original unchanged:
+What do these two lines print?
 
 ```text
 לשנא דארמית
-יהא שם ליהוי "  רב פפא "
-שם ליהוי שם.קצוץ()
-תא שמע(שם.מנין())
-תא שמע(שם[0])
-תא שמע(שם.קטע(3, 6))
-תא שמע(שם.החלף("רב", "מר"))
-אי שם.פותח("רב ") { תא שמע("חכם") }
-אי שם שוי "רב פפא" { תא שמע("זהו") }
+תא שמע(1 אוסיף 2)
+תא שמע(1 צרף 2)
 ```
-
-It prints:
 
 ```text
-6
-ר
-פפא
-מר פפא
-חכם
-זהו
+3
+12
 ```
 
-Positions start at 0, and `קטע` stops before its second position. Text can be
-compared with other text. The [README](../README.md#text) lists every method.
+`אוסיף` calculates, and `צרף` puts characters side by side. When both appear, Sugya
+works from the first to the last, so put the calculation in parentheses:
 
-## What text cannot do
+```text
+לשנא דארמית
+יהא גיל ליהוי 35
+תא שמע("בעוד שנה " צרף (גיל אוסיף 1))
+```
 
-Text cannot be used in arithmetic:
+```text
+בעוד שנה 36
+```
+
+Without them, Sugya would first join `"בעוד שנה "` and 35, and then try to add 1 to
+text, which is an error.
+
+## Step 3: build text in a loop
+
+In lesson 4 you started a sum at 0. Text starts at `""`, which is text with nothing
+in it:
+
+```text
+לשנא דארמית
+יהא שורה ליהוי ""
+יהא נ ליהוי 1
+כל כמה ד נ זוטר או שוי 5 {
+    שורה ליהוי שורה צרף נ צרף " "
+    נ אוסיף 1
+}
+תא שמע(שורה)
+```
+
+```text
+1 2 3 4 5 
+```
+
+This is also the way to print several values on one line, since `תא שמע` always ends
+the line.
+
+## Step 4: text in functions
+
+A function expects numbers unless you say otherwise. The word `מילתא` ("a word")
+before a name means that it is text:
+
+```text
+לשנא דארמית
+מהלך ברך(מילתא שם, פעמים) {
+    כל כמה ד פעמים טפי 0 {
+        תא שמע("שלום " צרף שם)
+        פעמים בציר 1
+    }
+}
+
+ברך("רבא", 2)
+```
+
+```text
+שלום רבא
+שלום רבא
+```
+
+`שם` is text, and `פעמים` ("times") is a number. For numbers you can also write
+`מנינא`, but you do not have to.
+
+If the function **returns** text, write `מילתא` before its own name too:
+
+```text
+לשנא דארמית
+מהלך מילתא סוגריים(מילתא תוכן) {
+    הדר "(" צרף תוכן צרף ")"
+}
+
+תא שמע(סוגריים(סוגריים("א")))
+```
+
+```text
+((א))
+```
+
+These words are **types**. They let Sugya find a mistake before the program runs.
+Here a number is passed where text is expected, and the message says that the
+argument has the wrong type:
+
+```text
+לשנא דארמית
+מהלך ברך(מילתא שם) {
+    תא שמע("שלום " צרף שם)
+}
+ברך(5)
+```
+
+```text
+קשיא בשורה 5 — סוג ארגומנט שגוי שם
+```
+
+## Step 5: look inside text
+
+Every character has a position, and the first position is **0**:
+
+| Character | ש | ל | ו | ם |
+|---|---|---|---|---|
+| Position | 0 | 1 | 2 | 3 |
+
+Square brackets give one character, and `מנין()` ("count") gives the length:
+
+```text
+לשנא דארמית
+יהא מילה ליהוי "שלום"
+תא שמע(מילה[0])
+תא שמע(מילה.מנין())
+תא שמע(מילה[מילה.מנין() בציר 1])
+```
+
+```text
+ש
+4
+ם
+```
+
+The length is 4, but the last position is 3, because counting starts at 0. So the
+last character is always at the length minus 1. A position that does not exist
+stops the program.
+
+Now you can visit every character. The condition is `זוטר`, not `זוטר או שוי`, for
+the same reason:
+
+```text
+לשנא דארמית
+יהא מילה ליהוי "אבא"
+יהא מונה ליהוי 0
+יהא נ ליהוי 0
+כל כמה ד נ זוטר מילה.מנין() {
+    אי מילה[נ] שוי "א" {
+        מונה אוסיף 1
+    }
+    נ אוסיף 1
+}
+תא שמע(מונה)
+```
+
+```text
+2
+```
+
+This counts how often א appears. As you see, `שוי` compares text too.
+
+## Step 6: ready-made methods
+
+`מנין` is a **method**: a function that belongs to a value, and is called with a
+dot. These are the most useful ones for text:
+
+| Method | Result |
+|---|---|
+| `ש.קטע(מ, עד)` | the part from position `מ` up to, but not including, `עד` |
+| `ש.מכיל(חלק)` | whether `חלק` appears in it |
+| `ש.פותח(חלק)` | whether it begins with `חלק` |
+| `ש.החלף(ישן, חדש)` | the same text with every `ישן` replaced |
+| `ש.קצוץ()` | the same text without spaces at both ends |
+| `ש.הפוך()` | the characters in reverse order |
+| `ש.כפול(נ)` | the text repeated `נ` times |
+
+```text
+לשנא דארמית
+יהא שם ליהוי "רב פפא"
+תא שמע(שם.קטע(3, 6))
+תא שמע(שם.החלף("רב", "מר"))
+תא שמע(שם)
+```
+
+```text
+פפא
+מר פפא
+רב פפא
+```
+
+The last line shows an important rule: a method never changes the text. It returns
+new text. If you want to keep the result, store it:
+`שם ליהוי שם.החלף("רב", "מר")`.
+
+The [README](../README.md#text) lists all methods.
+
+## Common mistake
+
+Calculating with text. `"5"` in quotes is a character, not a number. The message
+says that a number was expected and text was received:
 
 ```text
 לשנא דארמית
@@ -99,15 +235,110 @@ Text cannot be used in arithmetic:
 קשיא בשורה 2 — ציפיתי למנינא וקיבלתי מילתא
 ```
 
-The message says a number was expected and text was received. A variable also
-keeps its type, so one that holds a number cannot later hold text.
+`"5".מספר()` turns it into the number 5. A variable also keeps its type, so one that
+was created with a number cannot hold text later.
 
-## Exercise
+## Remember
 
-Write a function that returns a triangle of stars with a given height, and print
-one of height 4. Use `\n` between the rows.
+- `צרף` joins, and `אוסיף` adds. Put calculations in parentheses.
+- Write `מילתא` before a text parameter, and before a function that returns text.
+- Positions go from 0 to the length minus 1.
+- Methods return new text and leave the original unchanged.
 
-One solution is in [solutions/06-text.sugya](solutions/06-text.sugya).
+## Questions
+
+**1.** What does this print?
+
+```text
+לשנא דארמית
+יהא א ליהוי "תלמוד"
+א.הפוך()
+תא שמע(א.קטע(0, 2) צרף א.מנין())
+```
+
+<details>
+<summary>Solution</summary>
+
+```text
+תל5
+```
+
+Line 3 has no effect, because its result is not stored. `קטע(0, 2)` gives positions
+0 and 1.
+
+</details>
+
+**2.** A palindrome reads the same in both directions, like אבא. Write
+`פלינדרום(מילה)`, which returns whether a word is one, and try it with two words.
+
+<details>
+<summary>Solution</summary>
+
+```text
+לשנא דארמית
+מהלך פלינדרום(מילתא מילה) {
+    הדר מילה שוי מילה.הפוך()
+}
+תא שמע(פלינדרום("אבא"))
+תא שמע(פלינדרום("אמא שלי"))
+```
+
+```text
+1
+0
+```
+
+The parameter is text, but the answer is true or false, which is a number. So there
+is no `מילתא` before the name of the function.
+
+</details>
+
+**3.** Write a function that **returns** a triangle of stars with a given height,
+and print one of height 4.
+
+<details>
+<summary>Hint</summary>
+
+Keep two variables: one for the current row, which grows by one star each time,
+and one for the whole result. Put `\n` between the rows, but not after the last.
+
+</details>
+
+<details>
+<summary>Solution</summary>
+
+```text
+לשנא דארמית
+מהלך מילתא משולש(גובה) {
+    יהא שורה ליהוי ""
+    יהא תוצאה ליהוי ""
+    יהא נ ליהוי 0
+    כל כמה ד נ זוטר גובה {
+        שורה ליהוי שורה צרף "*"
+        תוצאה ליהוי תוצאה צרף שורה
+        נ אוסיף 1
+        אי נ זוטר גובה {
+            תוצאה ליהוי תוצאה צרף "\n"
+        }
+    }
+    הדר תוצאה
+}
+תא שמע(משולש(4))
+```
+
+```text
+*
+**
+***
+****
+```
+
+With `כפול` you do not need `שורה`. In each round, join `"*".כפול(נ אוסיף 1)`.
+
+</details>
+
+For a finished program that uses this lesson, see
+[examples/06-text.sugya](../examples/06-text.sugya).
 
 ---
 

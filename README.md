@@ -330,7 +330,7 @@ an argument without a result, such as `שורש` of a negative number, stops the
 program with an error. The random numbers are not suitable for passwords or other
 secrets. Sine and cosine use the exact π.
 
-See [examples/math.sugya](examples/math.sugya).
+See [examples/math.sugya](examples/math.sugya) and [tutorial 18](tutorials/18-math.md).
 
 ### Windows and components
 
@@ -366,6 +366,7 @@ import, the name is free for your own use.
 
 It works on macOS, Linux and Windows. Linux needs GTK 3 to build a program with a
 window: `sudo apt install libgtk-3-dev pkg-config` on Debian or Ubuntu.
+[Tutorials 12 to 16](tutorials/12-windows.md) teach all of this step by step.
 
 | Window | Meaning |
 |---|---|
@@ -848,7 +849,7 @@ and final frees.
 | `test-cli.sh` | Tests for the `sugya` command |
 | `test-window.sh` | Tests for windows |
 | `examples/` | Runnable language examples |
-| `tutorials/` | Lessons and tutorial source files |
+| `tutorials/` | Lessons, each with questions and solutions |
 | `vscode-sugya/` | VS Code language extension |
 | `DEVELOPMENT.md` | Architecture and contributor guide |
 
