@@ -170,6 +170,21 @@ Declare a variable with `יהא` and assign it with `ליהוי`:
 Variables keep their inferred type. A variable cannot later change between
 integer and text.
 
+### Constants
+
+Declare a value that never changes with `קבוע`:
+
+```text
+קבוע רוחב ליהוי 400
+קבוע אמצע ליהוי רוחב פליג 2
+```
+
+Giving it another value is a compile error. A constant of the main program is
+also known inside functions, unlike a variable, if its value is made only of
+numbers, text, operators and other such constants. `קבוע` fixes the name, not
+what it refers to: the fields of a constant object and the elements of a constant
+array can still change.
+
 ### Integers
 
 The word syntax uses:
