@@ -110,11 +110,18 @@ case $arch in aarch64) arch=arm64;; esac
 case $arch in x86_64|arm64) ;; *) fail "Unsupported architecture: $arch";; esac
 # Apple's cc can build for either architecture. Elsewhere it builds for the host.
 link() {
-    if [ "$(uname -s)" != Darwin ]; then cc "$@"
-    # Only programs that open a window need the macOS frameworks.
-    elif grep -q sugya_window_ "$dir/out.s"; then
-        cc -arch "$arch" "$@" -fobjc-arc "$home/window.m" -framework Cocoa -framework QuartzCore
-    else cc -arch "$arch" "$@"; fi
+    # Only programs that open a window need the graphics libraries.
+    window=''
+    ! grep -q sugya_window_ "$dir/out.s" || window=1
+    if [ "$(uname -s)" = Darwin ]; then
+        [ -z "$window" ] || set -- "$@" "$home/window.c" -fobjc-arc "$home/window_mac.m" -framework Cocoa -framework QuartzCore
+        cc -arch "$arch" "$@"
+    elif [ -n "$window" ]; then
+        pkg-config --exists gtk+-3.0 2>/dev/null ||
+            fail "Windows need GTK 3 and pkg-config. On Debian or Ubuntu: sudo apt install libgtk-3-dev pkg-config"
+        # shellcheck disable=SC2046 # one word for each option
+        cc "$@" "$home/window.c" "$home/window_linux.c" $(pkg-config --cflags --libs gtk+-3.0) -lm
+    else cc "$@"; fi
 }
 
 src=$(absolute "$1")

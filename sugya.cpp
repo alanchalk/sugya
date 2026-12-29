@@ -210,7 +210,11 @@ struct X86: Target {
 // This target emits MASM syntax for ml64 and the MSVC linker.
 struct WindowsX86: X86 {
     int callReserve=0, callArguments=0;
-    string symbol(string name) override { return name; }
+    set<string> moduleCalls; // functions of imported modules
+    string symbol(string name) override {
+        if(name.rfind("sugya_window_",0)==0) moduleCalls.insert(name);
+        return name;
+    }
     string argumentRegister(int i) {
         static const vector<string> regs={"rcx","rdx","r8","r9"};
         return regs[i];
@@ -298,6 +302,9 @@ struct WindowsX86: X86 {
             +"  xor eax, eax\n  leave\n  ret\n"+label+" ENDP\n";
     }
     string header() override {
+        // Only these are declared by use, since window.c is not always linked.
+        string modules;
+        for(auto& name:moduleCalls) modules+="EXTERN "+name+":PROC\n";
         return "OPTION CASEMAP:NONE\n.code\nPUBLIC main\n"
             "EXTERN sugya_object:PROC\n"
             "EXTERN sugya_retain:PROC\n"
@@ -331,7 +338,7 @@ struct WindowsX86: X86 {
             "EXTERN sugya_text_repeat:PROC\n"
             "EXTERN sugya_text_number:PROC\n"
             "EXTERN sugya_text_split:PROC\n"
-            "EXTERN sugya_text_join:PROC\n";
+            "EXTERN sugya_text_join:PROC\n"+modules;
     }
     string footer() override { return ".data\n"; }
     string literal(string label,string bytes) override {
@@ -511,15 +518,21 @@ struct Compiler {
     // A type is מנינא, מילתא, a class name, or סדרא followed by one of these.
     // All but מנינא are counted references.
     using Type=string;
+    struct Method { string runtime; vector<Type> args; Type returns; };
     const Type integer="מנינא", textual="מילתא";
     const Type arrayPrefix="סדרא ";
+    // Built-in objects, whose names exist only in a file that imports them. There
+    // is one of each, so the value itself is empty.
+    const Type window="כוותא";
+    bool importable(const string& name) { return name==window; }
+    set<Type> imported;
     bool managed(const Type& t) { return t!=integer; }
     bool isArray(const Type& t) { return t.rfind(arrayPrefix,0)==0; }
     // The element type of an array, or the type itself.
     Type element(const Type& t) { return isArray(t)?t.substr(arrayPrefix.size()):t; }
     bool known(const Type& t) {
         Type base=element(t);
-        return base==integer || base==textual || classes.count(base);
+        return base==integer || base==textual || classes.count(base) || imported.count(base);
     }
     // Objects and arrays cannot be printed or joined.
     void plain(const Type& t,string error) {
@@ -606,7 +619,7 @@ struct Compiler {
         expect("(");
         if(take(")")) target.number(0);
         else {
-            if(classes.count(item)) throw runtime_error("אין ערך התחלתי לסוג "+item);
+            if(item!=integer && item!=textual) throw runtime_error("אין ערך התחלתי לסוג "+item);
             number(expr());
             expect(")");
         }
@@ -649,7 +662,6 @@ struct Compiler {
         target.runtime(name=="מנין"?"sugya_length":"sugya_pop");
         return name=="מנין"?integer:item;
     }
-    struct Method { string runtime; vector<Type> args; Type returns; };
     // The text is an owned result. The runtime consumes it and any text arguments.
     Type textMethod(string name) {
         const Type list=arrayPrefix+textual;
@@ -672,26 +684,74 @@ struct Compiler {
         target.push();
         return runtimeCall(name,"sugya_text_",methods.at(name),1);
     }
-    // The window is not a value: כוותא is only a prefix for these calls.
-    Type windowMethod(string name) {
-#ifndef __APPLE__
-        throw runtime_error("כוותא נתמכת כעת רק ב־macOS");
-#endif
-        const map<string,Method> methods={
-            {"התחל",{"open",{textual,integer,integer},integer}},
-            {"פעיל",{"active",{},integer}},
-            {"צבע",{"color",{integer,integer,integer},integer}},
-            {"מלבן",{"rectangle",{integer,integer,integer,integer},integer}},
-            {"כתוב",{"write",{textual,integer,integer,integer},integer}},
-            {"רוחב",{"width",{textual,integer},integer}},
-            {"אופקי",{"mouse_x",{},integer}},
-            {"אנכי",{"mouse_y",{},integer}},
-            {"נלחץ",{"clicked",{integer,integer,integer,integer},integer}},
-            {"כפתור",{"button",{textual,integer,integer,integer,integer},integer}},
-            {"שדה",{"field",{textual,integer,integer,integer,integer},textual}}
+    // One name may have several forms, which differ in their arguments.
+    Type importedMethod(Type module,string name) {
+        const Type numbers=arrayPrefix+integer, texts=arrayPrefix+textual;
+        // An automatic component leaves its position and size to the layout.
+        struct Form { Method method; bool automatic=false; };
+        using Forms=map<string,vector<Form>>;
+        const Forms windowForms={
+            {"התחל",{{{"open",{textual,integer,integer},integer}}}},
+            {"פעיל",{{{"active",{},integer}}}},
+            {"סגור",{{{"close",{},integer}}}},
+            {"גמיש",{{{"flexible",{integer,integer},integer}}}},
+            {"מידות",{{{"size",{},numbers}}}},
+            {"הנפש",{{{"animate",{integer},integer}}}},
+            {"זמן",{{{"time",{},integer}}}},
+            {"צבע",{{{"color",{integer,integer,integer},integer}}}},
+            {"מלבן",{{{"rectangle",{integer,integer,integer,integer},integer}}}},
+            {"מעוגל",{{{"rounded",{integer,integer,integer,integer,integer},integer}}}},
+            {"עיגול",{{{"circle",{integer,integer,integer},integer}}}},
+            {"קו",{{{"line",{integer,integer,integer,integer,integer},integer}}}},
+            {"תמונה",{{{"image",{textual},integer},true},
+                      {{"image",{textual,integer,integer,integer,integer},integer}}}},
+            {"כתוב",{{{"label",{textual},integer}},{{"label_sized",{textual,integer},integer}},
+                     {{"write",{textual,integer,integer,integer},integer}}}},
+            {"רוחב",{{{"width",{textual,integer},integer}}}},
+            {"נלחץ",{{{"clicked",{integer,integer,integer,integer},integer}}}},
+            {"שורה",{{{"row",{},integer}},{{"row_equal",{integer},integer}},{{"row_shares",{numbers},integer}}}},
+            {"עמודה",{{{"column",{},integer}}}},
+            {"גלילה",{{{"scroll",{integer},integer}}}},
+            {"סוף",{{{"end",{},integer}}}},
+            {"רווח",{{{"space",{integer},integer}}}},
+            {"כיוון",{{{"direction",{integer},integer}}}},
+            {"מקום",{{{"place",{integer,integer,integer,integer},integer}}}},
+            {"שטח",{{{"area",{integer},numbers}}}},
+            {"כפתור",{{{"button",{textual},integer},true},
+                      {{"button",{textual,integer,integer,integer,integer},integer}}}},
+            {"שדה",{{{"field",{textual},textual},true},
+                    {{"field",{textual,integer,integer,integer,integer},textual}}}},
+            {"עורך",{{{"editor",{textual,integer},textual}}}},
+            {"סימון",{{{"check",{textual,integer},integer}}}},
+            {"מחוון",{{{"slider",{integer,integer,integer},integer}}}},
+            {"בחירה",{{{"choice",{texts,integer},integer}}}}
         };
-        if(!methods.count(name)) throw runtime_error("פעולה לא מוכרת כוותא."+name);
-        return runtimeCall(name,"sugya_window_",methods.at(name),0);
+        const Forms& methods=windowForms;
+        const string family="sugya_window_";
+        if(!methods.count(name)) throw runtime_error("פעולה לא מוכרת "+module+"."+name);
+        vector<Type> args;
+        if(!take(")")) {
+            do { args.push_back(expr()); target.push(); } while(take(","));
+            expect(")");
+        }
+        bool counted=false;
+        for(auto& form:methods.at(name)) {
+            if(form.method.args!=args) { counted=counted||form.method.args.size()==args.size(); continue; }
+            size_t count=args.size();
+            if(form.automatic) for(int i=0;i<4;++i,++count) {
+                target.number(-4611686018427387904LL); // AUTOMATIC in window.c
+                target.push();
+            }
+            return finishCall(family+form.method.runtime,count,form.method.returns);
+        }
+        throw runtime_error((counted?"סוג ארגומנט שגוי ":"מספר ארגומנטים שגוי ")+name);
+    }
+    // Pass the saved values as arguments.
+    Type finishCall(string function,size_t count,Type returns) {
+        target.prepareCall(count);
+        while(count) target.popArgument(--count);
+        target.runtime(function);
+        return returns;
     }
     // Call a runtime function whose first arguments may already be saved.
     Type runtimeCall(string name,string family,const Method& m,size_t saved) {
@@ -702,11 +762,7 @@ struct Compiler {
             target.push();
         }
         if(!take(")")) throw runtime_error("מספר ארגומנטים שגוי "+name);
-        size_t count=m.args.size()+saved;
-        target.prepareCall(count);
-        while(count) target.popArgument(--count);
-        target.runtime(family+m.runtime);
-        return m.returns;
+        return finishCall(family+m.runtime,m.args.size()+saved,m.returns);
     }
     // Assign to an element, or to a field of an object reached through one.
     // The container is held while the index and then the value are evaluated.
@@ -930,13 +986,22 @@ struct Compiler {
             else if (t=="בעי") {
                 expect("("); expect(")");
                 target.runtime("sugya_read");
-            } else if (t=="כוותא" && peek()=="." && !slots.count(t)) {
-                expect(".");
-                string name=identifier();
-                expect("(");
-                type=windowMethod(name);
+            } else if (imported.count(t)) {
+                if(take(".")) {
+                    // Nothing to create when it is only used for a call.
+                    string name=identifier();
+                    expect("(");
+                    type=importedMethod(t,name);
+                    call=true;
+                } else {
+                    target.argument(0,0);
+                    target.argument(1,0);
+                    target.runtime("sugya_object");
+                    type=t;
+                }
                 owned=managed(type);
-                call=true;
+            } else if (importable(t) && !slots.count(t) && peek()!="(") {
+                throw runtime_error("כדי להשתמש ב"+t+" יש לכתוב בראש הקובץ: אייתי "+t);
             } else if (t=="אין" || t=="לאו") target.number(t=="אין");
             else if (isdigit((unsigned char)t[0])) {
                 size_t n;
@@ -975,7 +1040,13 @@ struct Compiler {
             }
             expect(".");
             string member=identifier();
-            if((isArray(type) || type==textual) && take("(")) {
+            if(imported.count(type)) {
+                expect("(");
+                if(owned) { target.resultArgument(); target.runtime("sugya_release"); }
+                type=importedMethod(type,member);
+                owned=managed(type);
+                call=anyCall=true;
+            } else if((isArray(type) || type==textual) && take("(")) {
                 if(!owned) retain();
                 type=type==textual?textMethod(member):arrayMethod(type,member);
                 owned=managed(type);
@@ -1148,7 +1219,7 @@ struct Compiler {
             expect("=");
             if (declare) {
                 if (!blocks.empty()) throw runtime_error("יש להכריז על משתנים מחוץ לבלוק");
-                if (classes.count(name) || slots.count(name)) throw runtime_error("משתנה כבר קיים");
+                if (classes.count(name) || slots.count(name) || imported.count(name)) throw runtime_error("משתנה כבר קיים");
                 Type type=expr();
                 types[name]=type;
                 if(constant) fixed.insert(name);
@@ -1206,10 +1277,22 @@ struct Compiler {
             }
             flush();
         }
+        bool top=true; // only imports so far
         for(size_t k=0;k<rows.size();++k) {
             line=rows[k].first;
             tokens=rows[k].second;
             pos=0;
+            // אייתי is not reserved: only an import has a name directly after it.
+            if(tokens[0]=="אייתי" && (tokens.size()==1 || (tokens[1]!="=" && tokens[1]!="." && tokens[1]!="[" && tokens[1]!="("))) {
+                next();
+                string name=identifier();
+                if(!importable(name)) throw runtime_error("אין מה לייבא בשם "+name);
+                if(!peek().empty()) throw runtime_error("מילה מיותרת "+peek());
+                if(!top) throw runtime_error("אייתי צריך להיות בראש הקובץ");
+                imported.insert(name);
+                continue;
+            }
+            top=false;
             if(braces) {
                 if(peek()=="הדרן") throw runtime_error("יש לסגור בלוק בעזרת }");
                 if(peek()=="}") {
@@ -1230,7 +1313,7 @@ struct Compiler {
             if(take("מינא")) {
                 if(nesting || !owner.empty() || !current.empty()) throw runtime_error("מינא בתוך בלוק");
                 owner=identifier();
-                if(owner==integer || owner==textual) throw runtime_error("שם לא חוקי");
+                if(owner==integer || owner==textual || imported.count(owner)) throw runtime_error("שם לא חוקי");
                 if(classes.count(owner) || functions.count(owner)) throw runtime_error("שם כפול");
                 auto& fields=classes[owner];
                 expect("(");
@@ -1261,7 +1344,7 @@ struct Compiler {
                 if(pos+1<tokens.size() && tokens[pos+1]!="(") returns=typeName();
                 current=identifier();
                 if(!owner.empty()) { current=owner+"."+current; owners[current]=owner; }
-                else if(classes.count(current)) throw runtime_error("שם כפול");
+                else if(classes.count(current) || imported.count(current)) throw runtime_error("שם כפול");
                 if (functions.count(current)) throw runtime_error("פעולה כבר קיימת");
                 Function f{"Lfn"+to_string(functions.size()),{},returns,line};
                 if(!owner.empty()) f.args.push_back({"דידי",owner});
@@ -1271,6 +1354,7 @@ struct Compiler {
                         Type type=integer;
                         if(pos+1<tokens.size() && tokens[pos+1]!="," && tokens[pos+1]!=")") type=typeName();
                         auto arg=identifier();
+                        if(imported.count(arg)) throw runtime_error("שם כפול");
                         for (auto& a:f.args) if (a.name==arg) throw runtime_error("פרמטר כפול");
                         f.args.push_back({arg,type});
                     } while(take(","));
@@ -1300,7 +1384,6 @@ struct Compiler {
             for(auto& a:item.second.args) check(a.type);
         }
         ostringstream output;
-        output<<target.header();
         auto emit=[&](string name, Function f) {
             current=name;
             slots.clear(); types.clear(); fixed.clear(); returned=false;
@@ -1324,7 +1407,9 @@ struct Compiler {
         };
         emit("",{target.symbol("main"),{},integer,0});
         for (auto& item:functions) emit(item.first,item.second);
-        cout<<(optimize?target.peephole(output.str()):output.str())
+        // The header comes last, once it is known what the program calls.
+        string program=target.header()+output.str();
+        cout<<(optimize?target.peephole(program):program)
             <<target.footer()<<literals.str()<<target.note()<<target.end();
     }
 };
