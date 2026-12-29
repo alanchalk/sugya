@@ -532,11 +532,18 @@ struct Arm64: Target {
 struct Compiler {
     Target& target;
     explicit Compiler(Target& t): target(t) {}
-    map<string,int> slots;
+    map<string,int> slots;  // variables that exist at this point
+    int variables=0;        // slots used so far by the function being emitted
     vector<string> tokens;
     size_t pos = 0;
     int line = 0, serial = 0;
-    struct Block { string start, end; int line; bool hasElse=false, before=false, thenReturns=false; };
+    struct Block {
+        string start, end; // start is where זיל goes, and is empty if not a loop
+        int line;
+        bool hasElse=false, before=false, thenReturns=false;
+        string top="", counter=""; // of כל נ: where a round starts, and what counts
+        vector<string> names={}, held={}; // variables of one round, and of all rounds
+    };
     vector<Block> blocks;
     ostringstream literals;
 
@@ -1254,6 +1261,102 @@ struct Compiler {
             target.pop();
         }
     }
+    void checkNew(const string& name) {
+        if ((classes.count(name) && !shapes.count(name)) || interfaces.count(name) || slots.count(name) || imported.count(name)) throw runtime_error("משתנה כבר קיים");
+    }
+    // Give the result to a new variable, which lives until its block ends.
+    void declareVariable(const string& name,const Type& type) {
+        types[name]=type;
+        int offset=8*(++variables);
+        slots[name]=offset;
+        target.store(offset,{},false);
+        if(!blocks.empty()) blocks.back().names.push_back(name);
+    }
+    void releaseVariables(const vector<string>& names) {
+        for(auto& name:names) if(managed(types.at(name))) {
+            target.variableArgument(slot(name));
+            target.runtime("sugya_release");
+        }
+    }
+    void forget(vector<string>& names) {
+        for(auto& name:names) { slots.erase(name); types.erase(name); fixed.erase(name); }
+        names.clear();
+    }
+    // The end of a block: its variables exist no longer.
+    void leaveScope(vector<string>& names) {
+        releaseVariables(names);
+        forget(names);
+    }
+    // כל has been read: a name, then either מן and עד, or בגו. The limit and the
+    // array are evaluated once. Their names have a space, so no program can use them.
+    void countedLoop() {
+        string name=identifier(), id=to_string(++serial);
+        string counter=name, limit="עד "+id, list="בגו "+id;
+        checkNew(name);
+        bool range=take("מן");
+        Type type=integer;
+        Block block{"Lnext"+id,"Lend"+id,line,false,returned};
+        if(range) {
+            number(expr());
+            target.push();
+            expect("עד");
+            number(expr());
+            declareHeld(block,limit,integer);
+            target.pop();
+        } else {
+            if(!take("בגו")) throw runtime_error("ציפיתי ל־כמה, מן או בגו");
+            type=expr();
+            if(type==textual) {
+                // Splitting once is faster than finding each position from the start.
+                target.push();
+                string label="Lstr"+id;
+                literals<<target.literal(label,"");
+                target.stringArgument(label);
+                target.runtime("sugya_copy");
+                target.joinArguments(0);
+                target.runtime("sugya_text_split");
+                type=arrayPrefix+textual;
+            }
+            if(!isArray(type)) throw runtime_error("אין איברים לסוג "+type);
+            declareHeld(block,list,type);
+            counter="מקום "+id;
+            target.number(0);
+        }
+        declareHeld(block,counter,integer);
+        fixed.insert(name);
+        block.top="Lloop"+id;
+        block.counter=counter;
+        target.label(block.top);
+        target.load(slot(counter));
+        target.push();
+        if(range) target.load(slot(limit));
+        else {
+            // The length may change during the loop.
+            target.load(slot(list));
+            retain();
+            target.resultArgument();
+            target.runtime("sugya_length");
+        }
+        target.popOperands();
+        target.compare("<");
+        target.branch(false,block.end);
+        blocks.push_back(block);
+        if(!range) {
+            target.load(slot(list));
+            retain();
+            target.push();
+            target.load(slot(counter));
+            target.joinArguments(0);
+            target.runtime("sugya_get");
+            declareVariable(name,element(type));
+        }
+    }
+    void declareHeld(Block& block,const string& name,const Type& type) {
+        types[name]=type;
+        slots[name]=8*(++variables);
+        target.store(slots[name],{},false);
+        block.held.push_back(name);
+    }
     // Whether the last primary ended in a call and so may stand as a statement.
     bool called=false;
     // Whether any link of the last chain was a call.
@@ -1467,6 +1570,7 @@ struct Compiler {
             if (blocks.empty() || !blocks.back().start.empty() || blocks.back().hasElse)
                 throw runtime_error("ואי לאו ללא אי מתאים");
             auto& b=blocks.back();
+            leaveScope(b.names);
             string done="Ldone"+to_string(++serial);
             target.jump(done);
             target.label(b.end);
@@ -1479,15 +1583,35 @@ struct Compiler {
             auto it=blocks.rbegin();
             while (it!=blocks.rend() && it->start.empty()) ++it;
             if (it==blocks.rend()) throw runtime_error("מחוץ ללולאה");
+            for (auto inner=blocks.rbegin();;++inner) {
+                releaseVariables(inner->names);
+                if (inner==it) break;
+            }
             target.jump(stop?it->end:it->start);
         } else if (take("הדרן")) {
             if (blocks.empty()) throw runtime_error("הדרן ללא פתיחה");
             auto b=blocks.back(); blocks.pop_back();
-            if (!b.start.empty()) target.jump(b.start);
+            leaveScope(b.names);
+            if (!b.counter.empty()) {
+                target.label(b.start);
+                target.load(slot(b.counter));
+                target.push();
+                target.number(1);
+                target.popOperands();
+                target.arithmetic("+");
+                target.store(slot(b.counter),{},false);
+                target.jump(b.top);
+            } else if (!b.start.empty()) target.jump(b.start);
             target.label(b.end);
+            leaveScope(b.held);
             returned=b.before || (b.hasElse && b.thenReturns && returned);
         } else if (peek()=="כל" || peek()=="אי") {
             bool loop=next()=="כל";
+            if (loop && peek()!="כמה") {
+                countedLoop();
+                if (!peek().empty()) throw runtime_error("מילה מיותרת "+peek());
+                return;
+            }
             if (loop) {
                 expect("כמה");
                 // כל כמה ש runs once in each round of the loop around it, which is
@@ -1554,14 +1678,9 @@ struct Compiler {
             }
             expect("=");
             if (declare) {
-                if (!blocks.empty()) throw runtime_error("יש להכריז על משתנים מחוץ לבלוק");
-                if ((classes.count(name) && !shapes.count(name)) || interfaces.count(name) || slots.count(name) || imported.count(name)) throw runtime_error("משתנה כבר קיים");
-                Type type=expr();
-                types[name]=type;
+                checkNew(name);
+                declareVariable(name,expr());
                 if(constant) fixed.insert(name);
-                int offset=8*(slots.size()+1);
-                slots[name]=offset;
-                target.store(offset,{},false);
             } else {
                 if(path.empty() && (fixed.count(name) || (!slots.count(name) && constants.count(name))))
                     throw runtime_error("אין לשנות קבוע: "+name);
@@ -1789,6 +1908,7 @@ struct Compiler {
         auto emit=[&](string name, Function f) {
             current=name;
             slots.clear(); types.clear(); fixed.clear(); returned=false;
+            variables=f.args.size();
             target.code.str("");
             for (size_t i=0;i<f.args.size();++i) {
                 slots[f.args[i].name]=8*(i+1);
@@ -1805,7 +1925,7 @@ struct Compiler {
                 throw runtime_error("לא כל המסלולים מחזירים "+f.returns);
             }
             cleanup();
-            output<<target.function(f.label,slots.size());
+            output<<target.function(f.label,variables);
         };
         emit("",{target.symbol("main"),{},integer,0});
         for (auto& item:functions) if(!item.second.abstract) emit(item.first,item.second);
