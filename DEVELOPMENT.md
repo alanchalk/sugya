@@ -48,7 +48,7 @@ behavior is explicitly described elsewhere in this guide.
 | Inheritance | ✅ | `תולדת` names one parent; `אב` calls its version of a method. |
 | Polymorphism | ✅ | An overridden method is chosen by the class of the object. |
 | Private and public members | ✅ | `צניעא` limits a field or method to the class that declares it. |
-| Interfaces | Planned | No interface or capability contract exists. |
+| Interfaces | ✅ | `תנאי` lists methods; a class implements it with `מקיים`. |
 | Arbitrary class names | ✅ | Identifier rules allow non-reserved UTF-8 names. |
 | Arbitrary property names | ✅ | Fields may use any valid, non-duplicate identifier. |
 | Arbitrary method names | ✅ | Methods may use any valid, non-reserved identifier. |
@@ -727,6 +727,9 @@ the runtime mask, whose low 30 bits mark the counted fields.
 `methodLabel()` calls a method directly unless a subclass of the known class
 replaces it. Otherwise it calls a dispatcher, which `Target::dispatch()` emits after
 all functions. It compares the class number and jumps, leaving the arguments alone.
+
+The methods of an interface are entries in `functions` marked `abstract`, which have
+no body. A call through an interface always uses a dispatcher.
 
 `checkClasses()` rejects a class whose objects could contain themselves, including
 through a subclass stored in a field, since reference counting would never free

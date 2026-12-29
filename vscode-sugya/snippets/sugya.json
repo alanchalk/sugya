@@ -38,6 +38,15 @@
     ],
     "description": "Declare a Sugya class with a parent"
   },
+  "Interface": {
+    "prefix": "interface",
+    "body": [
+      "תנאי ${1:Name} {",
+      "    מהלך ${2:method}()",
+      "}"
+    ],
+    "description": "Declare a Sugya interface"
+  },
   "If": {
     "prefix": "if",
     "body": [

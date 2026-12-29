@@ -75,6 +75,21 @@
           }
         },
         {
+          "match": "(?<![\\p{L}\\p{N}_])(תנאי)(\\s+)([^\\s({]+)",
+          "captures": {
+            "1": {
+              "name": "storage.type.interface.sugya"
+            },
+            "3": {
+              "name": "entity.name.type.interface.sugya"
+            }
+          }
+        },
+        {
+          "name": "storage.modifier.implements.sugya",
+          "match": "(?<![\\p{L}\\p{N}_])מקיים(?![\\p{L}\\p{N}_])"
+        },
+        {
           "name": "storage.modifier.private.sugya",
           "match": "(?<![\\p{L}\\p{N}_])צניעא(?![\\p{L}\\p{N}_])"
         },
