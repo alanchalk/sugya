@@ -287,44 +287,156 @@ Read a signed integer with `בעי()`:
 תא שמע(מספר)
 ```
 
-### Windows and components (macOS)
+### Windows and components
 
-`כוותא` opens a window that the program paints itself. The loop body describes
-the whole window, and runs again after every key press or mouse event:
+`כוותא` is a built-in object that opens a window. Import it at the top of the
+file, before any other statement, with `אייתי כוותא`. The loop body describes the
+whole window, from top to bottom, and runs again after every key press or mouse
+event:
 
 ```text
 לשנא דארמית
+אייתי כוותא
 יהא מנין ליהוי 0
 כוותא.התחל("מנין", 300, 120)
 כל כמה ד כוותא.פעיל() {
-    כוותא.כתוב("מנין: " צרף מנין, 20, 20, 24)
-    אי כוותא.כפתור("אוסיף", 20, 70, 120, 34) {
+    כוותא.כתוב("מנין: " צרף מנין, 24)
+    אי כוותא.כפתור("אוסיף") {
         מנין ליהוי מנין אוסיף 1
     }
 }
 ```
 
-| Call | Meaning |
+After the import, `כוותא` is known in the whole file, also inside functions. It is
+a value of the type `כוותא`, so a variable, parameter, field or result can hold it:
+
+```text
+מהלך כותרת(כוותא ח, מילתא תוכן) {
+    ח.כתוב(תוכן, 26)
+}
+```
+
+There is one window, so all of these refer to the same one. In a file without the
+import, the name is free for your own use.
+
+It works on macOS, Linux and Windows. Linux needs GTK 3 to build a program with a
+window: `sudo apt install libgtk-3-dev pkg-config` on Debian or Ubuntu.
+
+| Window | Meaning |
 |---|---|
 | `כוותא.התחל(כותרת, רוחב, גובה)` | open the window; once per program |
 | `כוותא.פעיל()` | show the frame and wait for input; 0 once closed |
+| `כוותא.סגור()` | close the window at the end of this frame |
+| `כוותא.גמיש(רוחב, גובה)` | let the user resize it, down to this size |
+| `כוותא.מידות()` | array of its width and height |
+| `כוותא.הנפש(קצב)` | draw this many frames a second, up to 120; 0 waits for input again |
+| `כוותא.זמן()` | milliseconds since it was opened |
+
+Components get their current value and return the new one, so store the result:
+
+| Component | Meaning |
+|---|---|
+| `כוותא.כתוב(מילתא)`, `כוותא.כתוב(מילתא, גודל)` | paragraph; long text continues on the next line |
+| `כוותא.כפתור(שם)` | button; 1 when clicked |
+| `כוותא.שדה(מילתא)` | text field |
+| `כוותא.עורך(מילתא, שורות)` | text of several lines |
+| `כוותא.סימון(שם, מצב)` | check box, 0 or 1 |
+| `כוותא.מחוון(ערך, מזער, מרב)` | slider |
+| `כוותא.בחירה(אפשרויות, מקום)` | list that opens; the position of the choice in an array of text |
+| `כוותא.תמונה(קובץ)` | image, such as PNG or JPEG, from the current folder |
+
+Components are placed below each other. These calls change that, and each
+`שורה`, `עמודה` and `גלילה` ends with `כוותא.סוף()`:
+
+| Layout | Meaning |
+|---|---|
+| `כוותא.שורה()` | side by side, each as wide as it needs |
+| `כוותא.שורה(3)` | equal parts; a full row continues on a new line |
+| `כוותא.שורה([2, 1])` | parts with these proportions |
+| `כוותא.עמודה()` | below each other, inside a row |
+| `כוותא.גלילה(גובה)` | area of this height that scrolls |
+| `כוותא.רווח(גודל)` | empty space |
+| `כוותא.כיוון(ימין)` | 1 starts at the right, as at first; 0 starts at the left |
+| `כוותא.מקום(ימה, קדימה, רוחב, גובה)` | position of the next component, outside the layout |
+| `כוותא.שטח(גובה)` | keep an area to draw in; array of its `ימה`, `קדימה`, width and height |
+
+All positions are measured from the middle of the window, also after it is resized.
+`ימה` is positive to the left and negative to the right, and `קדימה` is positive
+upward and negative downward. They give the center of what is placed. Each frame
+starts white, with black as the color:
+
+| Drawing | Meaning |
+|---|---|
 | `כוותא.צבע(אדום, ירוק, כחול)` | color for what follows, 0 to 255 each |
-| `כוותא.מלבן(א, ב, רוחב, גובה)` | filled rectangle |
-| `כוותא.כתוב(מילתא, א, ב, גודל)` | text, with its top left corner at `א`, `ב` |
+| `כוותא.מלבן(ימה, קדימה, רוחב, גובה)` | filled rectangle |
+| `כוותא.מעוגל(ימה, קדימה, רוחב, גובה, רדיוס)` | rectangle with round corners |
+| `כוותא.עיגול(ימה, קדימה, רדיוס)` | circle |
+| `כוותא.קו(ימה, קדימה, ימה2, קדימה2, עובי)` | line between two points |
+| `כוותא.כתוב(מילתא, ימה, קדימה, גודל)` | one line of text |
 | `כוותא.רוחב(מילתא, גודל)` | width of text, for aligning it |
-| `כוותא.אופקי()`, `כוותא.אנכי()` | mouse position |
-| `כוותא.נלחץ(א, ב, רוחב, גובה)` | whether the area was just clicked |
-| `כוותא.כפתור(שם, א, ב, רוחב, גובה)` | button; 1 when clicked |
-| `כוותא.שדה(מילתא, א, ב, רוחב, גובה)` | text field; returns the edited text |
 
-Positions start at the top left corner. Each frame starts white, with black as
-the color.
+`כפתור`, `שדה` and `תמונה` also accept a position and size as four more values.
 
-A component is a function that draws, and returns what happened. Pass its state
-in and store the result, as with the switch in
-[examples/window.sugya](examples/window.sugya).
+`כוותא.נלחץ(ימה, קדימה, רוחב, גובה)` tells whether an area was just clicked.
 
-The window waits for input, so there is no animation yet. Its size is fixed.
+### Shapes
+
+The import of `כוותא` also brings four classes. A shape is drawn in every frame,
+above the components, from when it is created until `הסר()`:
+
+```text
+יהא כדור ליהוי עיגול(0, 0, 20)
+כדור.קדימה אוסיף 10
+```
+
+| Shape | Its own fields |
+|---|---|
+| `עיגול(ימה, קדימה, רדיוס)` | `רדיוס` |
+| `מלבן(ימה, קדימה, רוחב, גובה)` | `רוחב`, `גובה` |
+| `כיתוב(מילתא, ימה, קדימה, גודל)` | `תוכן`, `גודל` |
+| `תמונה(קובץ, ימה, קדימה, רוחב, גובה)` | `קובץ`, `רוחב`, `גובה` |
+
+Positions are the same as in drawing, and the fields `ימה` and `קדימה` move the
+shape. `מוצג` is 0 to hide it. The methods are
+`צבע(אדום, ירוק, כחול)`, `נלחץ()` and `הסר()`. A class or function of your own
+with one of these names replaces the shape.
+
+### Events
+
+`אייתי אירועים` imports the keyboard and mouse. `כל כמה ש` runs its block once in
+each frame, as long as its condition holds:
+
+```text
+כל כמה ד כוותא.פעיל() {
+    כל כמה ש אירועים.לחוץ("מעלה") {
+        כדור.קדימה אוסיף 4
+    }
+}
+```
+
+| Event | Meaning |
+|---|---|
+| `אירועים.לחוץ(שם)` | the key is held; frames follow 60 times a second |
+| `אירועים.נלחץ(שם)`, `אירועים.שוחרר(שם)` | the key was just pressed or released |
+| `אירועים.הוקלד()` | text that was just typed, outside a text field |
+| `אירועים.ימה()`, `אירועים.קדימה()` | mouse position |
+| `אירועים.זז()` | the mouse just moved |
+| `אירועים.קליק()`, `אירועים.עכבר()` | the mouse was just clicked, or its button is held |
+| `אירועים.גלגל()` | distance the wheel turned, positive downward |
+
+Keys are `ימין`, `שמאל`, `מעלה`, `מטה`, `רווח`, `כניסה`, `ביטול`, `מחיקה`,
+`טאב`, `התחלה`, `סיום`, and Latin letters and digits. `"פקודה+s"` is Command on
+macOS and Control elsewhere, and `"הזזה+ימין"` is with Shift. While a text field
+has the focus, it receives all keys except Enter, Escape and shortcuts.
+
+A component of your own is a function that draws, and returns what happened. Pass
+its state in and store the result, as with the switch in
+[examples/window.sugya](examples/window.sugya). See also
+[components.sugya](examples/components.sugya) and the game
+[ball.sugya](examples/ball.sugya).
+
+After input the loop body runs twice, so change the state only in response to
+input, or use `הנפש`, where each frame runs once.
 
 ## 6. Conditions and loops
 
@@ -683,11 +795,13 @@ and final frees.
 |---|---|
 | `sugya.cpp` | C++ compiler and assembly emitter |
 | `runtime.c` | Allocation, reference counting, text, arrays, input, and printing |
-| `window.m` | The `כוותא` window, for macOS |
+| `window.c`, `window.h` | The `כוותא` window: components, layout and input |
+| `window_mac.m`, `window_linux.c`, `window_windows.cpp` | Drawing and events on each system |
 | `sugya` | Command-line interface for macOS and Linux |
 | `sugya.cmd` | Native Windows launcher using `cl` and `ml64` |
 | `test.sh` | Regression test suite |
 | `test-cli.sh` | Tests for the `sugya` command |
+| `test-window.sh` | Tests for windows |
 | `examples/` | Runnable language examples |
 | `tutorials/` | Lessons and tutorial source files |
 | `vscode-sugya/` | VS Code language extension |
