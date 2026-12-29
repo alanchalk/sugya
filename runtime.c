@@ -342,6 +342,133 @@ long long sugya_text_number(Value *v) {
     sugya_release(v);
     return n;
 }
+// A map is an object of three arrays: its keys and values, in the order in which
+// they were added, and a hash table. That table has a power of two places, each
+// holding 0 or one more than a position in the other two.
+enum { MAP_KEYS, MAP_VALUES, MAP_TABLE };
+static Value *part(Value *m,int i){return (Value*)m->fields[i];}
+Value *sugya_map_new(long long text_keys,long long counted) {
+    Value *m=alloc_value(3*sizeof(intptr_t),7);
+    m->fields[MAP_KEYS]=(intptr_t)sugya_array(0,text_keys);
+    m->fields[MAP_VALUES]=(intptr_t)sugya_array(0,counted);
+    m->fields[MAP_TABLE]=(intptr_t)sugya_array(8,0);
+    return m;
+}
+static int text_keys(Value *m){return (part(m,MAP_KEYS)->mask&COUNTED_ITEMS)!=0;}
+// The place of a key in the table, or the free place where it belongs.
+static intptr_t *map_place(Value *m,intptr_t key) {
+    int text=text_keys(m);
+    uint64_t hash=1469598103934665603ULL;
+    if(text) for(const char *s=data((Value*)key);*s;++s) hash=(hash^(unsigned char)*s)*1099511628211ULL;
+    else hash=(uint64_t)key*0x9E3779B97F4A7C15ULL;
+    hash^=hash>>32;
+    size_t mask=(size_t)part(m,MAP_TABLE)->fields[0]-1,i=(size_t)hash&mask;
+    intptr_t *table=items(part(m,MAP_TABLE)),*keys=items(part(m,MAP_KEYS));
+    for(;table[i];i=(i+1)&mask) {
+        intptr_t other=keys[table[i]-1];
+        if(text?!strcmp(data((Value*)other),data((Value*)key)):other==key) break;
+    }
+    return table+i;
+}
+static void rebuild_table(Value *m,long long size) {
+    sugya_release(part(m,MAP_TABLE));
+    m->fields[MAP_TABLE]=(intptr_t)sugya_array(size,0);
+    Value *keys=part(m,MAP_KEYS);
+    for(intptr_t i=0;i<keys->fields[0];++i) *map_place(m,items(keys)[i])=i+1;
+}
+static void release_key(Value *m,intptr_t key){if(text_keys(m)) sugya_release((Value*)key);}
+long long sugya_map_length(Value *m) {
+    long long n=part(m,MAP_KEYS)->fields[0];
+    sugya_release(m);
+    return n;
+}
+long long sugya_map_contains(Value *m,intptr_t key) {
+    long long found=*map_place(m,key)!=0;
+    release_key(m,key);
+    sugya_release(m);
+    return found;
+}
+// Consumes the map and the key, but not the value at place.
+static intptr_t take_value(Value *m,intptr_t key,intptr_t place) {
+    Value *values=part(m,MAP_VALUES);
+    intptr_t value=items(values)[place-1];
+    if(values->mask&COUNTED_ITEMS) sugya_retain((Value*)value);
+    release_key(m,key);
+    sugya_release(m);
+    return value;
+}
+intptr_t sugya_map_get(Value *m,intptr_t key) {
+    intptr_t place=*map_place(m,key);
+    if(!place) {
+        utf8_console();
+        fflush(stdout);
+        if(text_keys(m)) fprintf(stderr,"קשיא: אין במילון מפתח %s\n",data((Value*)key));
+        else fprintf(stderr,"קשיא: אין במילון מפתח %lld\n",(long long)key);
+        exit(1);
+    }
+    return take_value(m,key,place);
+}
+// The value of a key, or the other value if there is none.
+intptr_t sugya_map_find(Value *m,intptr_t key,intptr_t other) {
+    intptr_t place=*map_place(m,key);
+    if(place) {
+        if(part(m,MAP_VALUES)->mask&COUNTED_ITEMS) sugya_release((Value*)other);
+        return take_value(m,key,place);
+    }
+    release_key(m,key);
+    sugya_release(m);
+    return other;
+}
+void sugya_map_set(Value *m,intptr_t key,intptr_t value) {
+    Value *keys=part(m,MAP_KEYS),*values=part(m,MAP_VALUES);
+    intptr_t *place=map_place(m,key);
+    if(*place) {
+        intptr_t *item=items(values)+*place-1,old=*item;
+        *item=value;
+        release_key(m,key);
+        if(values->mask&COUNTED_ITEMS) sugya_release((Value*)old);
+    } else {
+        append(keys,key);
+        append(values,value);
+        *place=keys->fields[0];
+        long long size=part(m,MAP_TABLE)->fields[0];
+        if(keys->fields[0]>size/2) rebuild_table(m,size*2);
+    }
+    sugya_release(m);
+}
+// Remove an element and close the gap, returning what it held.
+static intptr_t cut(Value *a,intptr_t i) {
+    intptr_t *item=items(a)+i,old=*item;
+    memmove(item,item+1,(size_t)(--a->fields[0]-i)*sizeof *item);
+    return old;
+}
+// Whether the key was there. The order of the others remains, so this takes time
+// in proportion to the size of the map.
+long long sugya_map_remove(Value *m,intptr_t key) {
+    intptr_t place=*map_place(m,key);
+    release_key(m,key);
+    if(place) {
+        Value *values=part(m,MAP_VALUES);
+        intptr_t old_key=cut(part(m,MAP_KEYS),place-1),old=cut(values,place-1);
+        rebuild_table(m,part(m,MAP_TABLE)->fields[0]);
+        release_key(m,old_key);
+        if(values->mask&COUNTED_ITEMS) sugya_release((Value*)old);
+    }
+    sugya_release(m);
+    return place!=0;
+}
+// A new array, so changing the map later does not change it.
+Value *sugya_map_keys(Value *m) {
+    Value *keys=part(m,MAP_KEYS),*result=sugya_array(0,text_keys(m));
+    for(intptr_t i=0;i<keys->fields[0];++i) {
+        intptr_t key=items(keys)[i];
+        if(text_keys(m)) sugya_retain((Value*)key);
+        append(result,key);
+    }
+    sugya_release(m);
+    return result;
+}
+
 // An empty separator splits into characters.
 Value *sugya_text_split(Value *v,Value *separator) {
     Value *result=sugya_array(0,1);

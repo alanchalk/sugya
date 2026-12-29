@@ -223,7 +223,7 @@ struct WindowsX86: X86 {
     int callReserve=0, callArguments=0;
     set<string> moduleCalls; // functions of imported modules
     string symbol(string name) override {
-        for(string family:{"sugya_window_","sugya_math_","sugya_world_","sugya_file_"})
+        for(string family:{"sugya_window_","sugya_math_","sugya_world_","sugya_file_","sugya_map_"})
             if(name.rfind(family,0)==0) moduleCalls.insert(name);
         return name;
     }
@@ -548,12 +548,13 @@ struct Compiler {
     vector<Block> blocks;
     ostringstream literals;
 
-    // A type is מנינא, מילתא, a class name, or סדרא followed by one of these.
+    // A type is מנינא, מילתא, a class name, סדרא followed by any type, or מילון
+    // followed by the type of its keys, which is מנינא or מילתא, and any type.
     // All but מנינא are counted references.
     using Type=string;
     struct Method { string runtime; vector<Type> args; Type returns; };
     const Type integer="מנינא", textual="מילתא";
-    const Type arrayPrefix="סדרא ";
+    const Type arrayPrefix="סדרא ", mapPrefix="מילון ";
     // Built-in objects, whose names exist only in a file that imports them. There
     // is one of each, so the value itself is empty.
     const Type window="כוותא", events="אירועים", mathematics="חושבנא", world="עלמא", files="כתבא";
@@ -566,10 +567,22 @@ struct Compiler {
     set<Type> shapes;
     bool managed(const Type& t) { return t!=integer; }
     bool isArray(const Type& t) { return t.rfind(arrayPrefix,0)==0; }
-    // The element type of an array, or the type itself.
-    Type element(const Type& t) { return isArray(t)?t.substr(arrayPrefix.size()):t; }
+    bool isMap(const Type& t) { return t.rfind(mapPrefix,0)==0; }
+    Type keyType(const Type& map) {
+        return map.substr(mapPrefix.size(),map.find(' ',mapPrefix.size())-mapPrefix.size());
+    }
+    // The type of what an array or map holds, or the type itself.
+    Type element(const Type& t) {
+        if(isMap(t)) return t.substr(mapPrefix.size()+keyType(t).size()+1);
+        return isArray(t)?t.substr(arrayPrefix.size()):t;
+    }
+    // What remains after all arrays and maps.
+    Type innermost(Type t) {
+        while(isArray(t) || isMap(t)) t=element(t);
+        return t;
+    }
     bool known(const Type& t) {
-        Type base=element(t);
+        Type base=innermost(t);
         return base==integer || base==textual || classes.count(base) || interfaces.count(base) || imported.count(base);
     }
     // Objects and arrays cannot be printed or joined.
@@ -578,10 +591,11 @@ struct Compiler {
     }
     Type typeName() {
         string name=next();
-        if(name!="סדרא") return name;
-        name=next();
-        if(name=="סדרא") throw runtime_error("אין סדרא בתוך סדרא");
-        return arrayPrefix+name;
+        if(name=="סדרא") return arrayPrefix+typeName();
+        if(name!="מילון") return name;
+        Type key=next();
+        if(key!=integer && key!=textual) throw runtime_error("מפתח של מילון הוא מנינא או מילתא, ולא "+key);
+        return mapPrefix+key+" "+typeName();
     }
     // A field marked צניעא is private to the class that declares it.
     struct Variable { string name; Type type; string privateTo=""; };
@@ -672,7 +686,7 @@ struct Compiler {
     // A field may also hold any subclass of its type, or any class that implements it.
     bool reaches(const Type& from,const Type& goal,set<Type>& seen) {
         for(auto& field:classes.at(from)) for(auto& c:declared) {
-            if(!fits(c.first,element(field.type))) continue;
+            if(!fits(c.first,innermost(field.type))) continue;
             if(c.first==goal) return true;
             if(seen.insert(c.first).second && reaches(c.first,goal,seen)) return true;
         }
@@ -868,7 +882,8 @@ struct Compiler {
                 target.argument(0,0);
                 target.argument(1,managed(element(field.type)));
                 target.runtime("sugya_array");
-            } else {
+            } else if(isMap(field.type)) newMap(field.type);
+            else {
                 objects=objects||managed(field.type);
                 target.number(0);
             }
@@ -883,11 +898,39 @@ struct Compiler {
             target.runtime("sugya_ready");
         }
     }
+    void newMap(const Type& type) {
+        target.argument(0,keyType(type)==textual);
+        target.argument(1,managed(element(type)));
+        target.runtime("sugya_map_new");
+    }
+    // מילון has been read: its types follow.
+    Type createMap() {
+        --pos;
+        Type type=typeName();
+        if(!known(type)) throw runtime_error("סוג לא מוכר "+innermost(type));
+        expect("("); expect(")");
+        newMap(type);
+        return type;
+    }
+    // The map is an owned result. The runtime consumes it and any key or value.
+    Type mapMethod(const Type& type,string name) {
+        const Type key=keyType(type), value=element(type);
+        const map<string,Method> methods={
+            {"מנין",{"length",{},integer}},
+            {"מכיל",{"contains",{key},integer}},
+            {"מחק",{"remove",{key},integer}},
+            {"מצא",{"find",{key,value},value}},
+            {"מפתחות",{"keys",{},arrayPrefix+key}}
+        };
+        if(!methods.count(name)) throw runtime_error("פעולה לא מוכרת "+type+"."+name);
+        target.push();
+        return runtimeCall(name,"sugya_map_",methods.at(name),1);
+    }
     // סדרא has been read: an element type and an optional initial length follow.
     Type createArray() {
         --pos;
         Type type=typeName(), item=element(type);
-        if(!known(type)) throw runtime_error("סוג לא מוכר "+item);
+        if(!known(type)) throw runtime_error("סוג לא מוכר "+innermost(item));
         expect("(");
         if(take(")")) target.number(0);
         else {
@@ -904,7 +947,6 @@ struct Compiler {
     Type arrayLiteral() {
         if(peek()=="]") throw runtime_error("סדרא ריקה צריכה סוג, כגון סדרא מנינא()");
         Type item=expr();
-        if(isArray(item)) throw runtime_error("אין סדרא בתוך סדרא");
         target.resultArgument();
         target.argument(1,managed(item));
         target.runtime("sugya_array_of");
@@ -1083,7 +1125,7 @@ struct Compiler {
         for(size_t i=0;i<m.args.size();++i) {
             if(peek()==")" || (i && !take(","))) throw runtime_error("מספר ארגומנטים שגוי "+name);
             Type actual=expr();
-            if(actual!=m.args[i]) throw runtime_error("סוג ארגומנט שגוי, נדרש "+m.args[i]);
+            if(!fits(actual,m.args[i])) throw runtime_error("סוג ארגומנט שגוי, נדרש "+m.args[i]);
             target.push();
         }
         if(!take(")")) throw runtime_error("מספר ארגומנטים שגוי "+name);
@@ -1109,11 +1151,12 @@ struct Compiler {
         if(pos!=last || calledInChain) throw runtime_error("יעד השמה לא חוקי");
         target.push();
         ++pos;
+        bool mapped=false;
         if(indexed) {
-            if(!isArray(type)) throw runtime_error("אין איברים לסוג "+type);
+            if(!isArray(type) && !isMap(type)) throw runtime_error("אין איברים לסוג "+type);
+            mapped=isMap(type);
+            index(type);
             type=element(type);
-            number(expr());
-            expect("]");
         } else target.number((fieldOffset(type,identifier())-16)/8);
         target.push();
         expect("=");
@@ -1122,7 +1165,14 @@ struct Compiler {
         target.push();
         target.prepareCall(3);
         for(int i=2;i>=0;--i) target.popArgument(i);
-        target.runtime(indexed?"sugya_set":"sugya_set_field");
+        target.runtime(mapped?"sugya_map_set":indexed?"sugya_set":"sugya_set_field");
+    }
+    // [ has been read: a position, or a key of a map.
+    void index(const Type& container) {
+        Type actual=expr();
+        if(!isMap(container)) number(actual);
+        else if(actual!=keyType(container)) throw runtime_error("סוג מפתח שגוי, נדרש "+keyType(container));
+        expect("]");
     }
     // Release the object saved on top of the stack, keeping the result.
     void releaseSaved() {
@@ -1163,7 +1213,7 @@ struct Compiler {
         string name=next();
         unsigned char c=name[0];
         if (!(isalpha(c)||c=='_'||c>=128) || name=="יהא" || name=="הדרן" ||
-            name=="תא" || name=="כל" || name=="אי" || name=="מהלך" || name=="אמר" || name=="הדר" || name=="ואי" || name=="פוק" || name=="זיל" || name=="אין" || name=="לאו" || name=="בעי" || name=="צרף" || name=="מינא" || name=="סדרא" || name=="תולדת" || name=="אב" || name=="צניעא" || name=="תנאי" || name=="מקיים")
+            name=="תא" || name=="כל" || name=="אי" || name=="מהלך" || name=="אמר" || name=="הדר" || name=="ואי" || name=="פוק" || name=="זיל" || name=="אין" || name=="לאו" || name=="בעי" || name=="צרף" || name=="מינא" || name=="סדרא" || name=="מילון" || name=="תולדת" || name=="אב" || name=="צניעא" || name=="תנאי" || name=="מקיים")
             throw runtime_error("שם לא חוקי");
         return name;
     }
@@ -1337,6 +1387,11 @@ struct Compiler {
                 target.joinArguments(0);
                 target.runtime("sugya_text_split");
                 type=arrayPrefix+textual;
+            } else if(isMap(type)) {
+                // The keys at this moment.
+                target.resultArgument();
+                target.runtime("sugya_map_keys");
+                type=arrayPrefix+keyType(type);
             }
             if(!isArray(type)) throw runtime_error("אין איברים לסוג "+type);
             declareHeld(block,list,type);
@@ -1405,6 +1460,7 @@ struct Compiler {
                 target.stringArgument(label);
                 target.runtime("sugya_copy");
             } else if (t=="סדרא") { type=createArray(); owned=true; }
+            else if (t=="מילון") { type=createMap(); owned=true; }
             else if (t=="[") { type=arrayLiteral(); owned=true; }
             else if (t=="בעי") {
                 expect("("); expect(")");
@@ -1453,14 +1509,13 @@ struct Compiler {
         while(pos!=chainEnd && (peek()=="." || peek()=="[")) {
             if(take("[")) {
                 bool character=type==textual;
-                if(!character && !isArray(type)) throw runtime_error("אין איברים לסוג "+type);
+                if(!character && !isArray(type) && !isMap(type)) throw runtime_error("אין איברים לסוג "+type);
                 // The index may replace the variable or field holding the array.
                 if(!owned) retain();
                 target.push();
-                number(expr());
-                expect("]");
+                index(type);
                 target.joinArguments(0);
-                target.runtime(character?"sugya_text_at":"sugya_get");
+                target.runtime(character?"sugya_text_at":isMap(type)?"sugya_map_get":"sugya_get");
                 type=element(type);
                 owned=managed(type);
                 variable=call=false;
@@ -1479,9 +1534,9 @@ struct Compiler {
                 type=shapeMethod(member);
                 owned=false;
                 call=anyCall=true;
-            } else if((isArray(type) || type==textual) && take("(")) {
+            } else if((isArray(type) || isMap(type) || type==textual) && take("(")) {
                 if(!owned) retain();
-                type=type==textual?textMethod(member):arrayMethod(type,member);
+                type=type==textual?textMethod(member):isMap(type)?mapMethod(type,member):arrayMethod(type,member);
                 owned=managed(type);
                 call=anyCall=true;
             } else if(take("(")) {
@@ -1845,7 +1900,7 @@ struct Compiler {
                         // Fields refer only to earlier classes, so objects never form cycles.
                         bool privateField=take("צניעא");
                         Type type=typeName();
-                        if(element(type)==owner || !known(type))
+                        if(innermost(type)==owner || !known(type))
                             throw runtime_error("סוג שדה חייב להיות מוגדר קודם: "+type);
                         string key=identifier();
                         for(auto& f:fields) if(f.name==key) throw runtime_error("שדה כפול");

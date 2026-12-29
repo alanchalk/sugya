@@ -56,7 +56,8 @@ behavior is explicitly described elsewhere in this guide.
 | Multiple independent instances | ✅ | Separate constructor calls allocate separate objects. |
 | Objects as properties | ✅ | Chained access such as `א.בית.עיר` is supported. |
 | Arrays | ✅ | Built-in growable `סדרא` of integers, text or objects. |
-| Nested arrays | Planned | An array cannot hold another array. |
+| Nested arrays | ✅ | An array may hold arrays or maps, to any depth. |
+| Maps | ✅ | Built-in `מילון` from integers or text to any type. |
 | Objects as function arguments | ✅ | Parameters may be typed as text or a class. |
 | Returning objects from functions | ✅ | A return type precedes the function name. |
 
@@ -391,6 +392,15 @@ The runtime consumes the array reference it receives, so `primary()` retains a
 borrowed array first. This keeps the array alive while an index or value is
 evaluated. An element assignment evaluates the array, the index and then the
 value. A plain field assignment instead walks its path after the value.
+
+### Maps
+
+The type of a map is `מילון`, the type of its keys and that of its values, joined by
+spaces. In the runtime it is an object of three arrays, so releasing it needs no
+code of its own. `sugya_map_` functions consume the map and any key or value.
+
+`innermost()` finds the class inside nested arrays and maps. The checks against
+objects that contain themselves use it.
 
 ### Functions
 

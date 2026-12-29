@@ -287,7 +287,7 @@ Read a signed integer with `בעי()`:
 תא שמע(מספר)
 ```
 
-`אייתי עלמא`, at the top of the file, imports lines of text and the rest of the
+&lrm;`אייתי עלמא`, at the top of the file, imports lines of text and the rest of the
 world around the program:
 
 | Function | Result |
@@ -308,11 +308,11 @@ world around the program:
 }
 ```
 
-`שורה` without more input stops the program with an error, so ask `נשאר` first.
+&lrm;`שורה` without more input stops the program with an error, so ask `נשאר` first.
 
 ### Files
 
-`אייתי כתבא` imports functions for files of UTF-8 text. A relative path starts at
+&lrm;`אייתי כתבא` imports functions for files of UTF-8 text. A relative path starts at
 the folder in which the program runs.
 
 | Function | Result |
@@ -551,7 +551,7 @@ The opening brace may be on the header or the next line.
 
 ### Counting and going through a collection
 
-`כל … מן … עד` counts up from the first number to the second, which is not
+&lrm;`כל … מן … עד` counts up from the first number to the second, which is not
 included. `כל … בגו` goes through the elements of an array, or the characters of a
 text:
 
@@ -821,7 +821,7 @@ members, inheritance and interfaces step by step.
 ### Arrays
 
 &lrm;`סדרא` is a built-in class for arrays that can grow. Every element has the same
-type: integer, text or a class.
+type: integer, text, a class, or another array or map.
 
 ```text
 יהא שמות ליהוי ["אביי", "רבא"]
@@ -835,7 +835,7 @@ type: integer, text or a class.
 
 - `[...]` creates an array from its elements. It cannot be empty.
 - &lrm;`סדרא מנינא()` creates an empty array. A length in the parentheses creates
-  zeros, or empty text for `סדרא מילתא`. Arrays of objects always start empty.
+  zeros, or empty text for `סדרא מילתא`. Other arrays always start empty.
 - &lrm;`א[נ]` reads or assigns an element. The first is number 0.
 - &lrm;`א.מנין()` returns the length.
 - &lrm;`א.הוסף(ערך)` adds an element at the end and returns the new length.
@@ -845,10 +845,47 @@ An array is a shared reference, like an object. An index outside the array, a
 negative length, or `שלוף` on an empty array stops the program with an error.
 
 Arrays can be variables, fields, parameters and return values. They cannot be
-printed, joined, compared or placed inside another array. A literal must fit on
-one line. `סדרא` is a reserved word.
+printed, joined or compared. A literal must fit on one line. `סדרא` is a reserved
+word.
+
+An array of arrays is a table. `לוח[1][0]` is the first element of its second row:
+
+```text
+יהא לוח ליהוי [[1, 2], [3, 4]]
+יהא ריק ליהוי סדרא סדרא מנינא()
+לוח[1][0] ליהוי 5
+```
 
 See [examples/arrays.sugya](examples/arrays.sugya).
+
+### Maps
+
+&lrm;`מילון` ("dictionary") is a built-in class that finds a value by its key. The type
+of the keys comes first, `מילתא` or `מנינא`, and then the type of the values, which
+can be any type:
+
+```text
+יהא גילים ליהוי מילון מילתא מנינא()
+גילים["אביי"] ליהוי 30
+תא שמע(גילים["אביי"])
+כל שם בגו גילים {
+    תא שמע(שם)
+}
+```
+
+- &lrm;`מ[מפתח]` reads a value, and stops the program with an error if there is none.
+- &lrm;`מ[מפתח] ליהוי ערך` adds a key or replaces its value.
+- &lrm;`מ.מצא(מפתח, אחר)` returns the value, or `אחר` if there is none.
+- &lrm;`מ.מכיל(מפתח)` tells whether the key is there.
+- &lrm;`מ.מחק(מפתח)` removes the key, and returns whether it was there.
+- &lrm;`מ.מנין()` returns the number of keys.
+- &lrm;`מ.מפתחות()` returns a new array of the keys.
+
+The keys keep the order in which they were first added. `כל … בגו` goes through the
+keys that exist when the loop starts. A map is a shared reference, like an array.
+`מחק` takes longer in a larger map. `מילון` is a reserved word.
+
+See [examples/maps.sugya](examples/maps.sugya).
 
 ### Current object limitations
 
@@ -864,13 +901,12 @@ The current implementation supports:
 - shared object references
 - automatic reference counting
 - object fields and object arguments/returns with typed signatures
-- arrays of integers, text and objects
+- arrays and maps of any type
 
 The current implementation does not yet support:
 
 - more than one parent class
 - classes whose objects could contain themselves
-- arrays inside arrays
 
 ## 9. Use the launcher
 
