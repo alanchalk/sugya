@@ -75,6 +75,10 @@
           }
         },
         {
+          "name": "storage.modifier.private.sugya",
+          "match": "(?<![\\p{L}\\p{N}_])צניעא(?![\\p{L}\\p{N}_])"
+        },
+        {
           "name": "storage.type.function.constructor.sugya",
           "match": "^\\s*בנה(?=\\s*\\()"
         },
