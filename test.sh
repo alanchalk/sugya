@@ -20,10 +20,21 @@ link() {
     if [ $platform = windows ]; then
         ml64 -nologo -c -Fo "$3.obj" "$2" >&2
         cl -nologo "-Fe$3.exe" "$3.obj" "$d/runtime.obj" >&2
-    elif [ "$(uname -s)" = Darwin ] && grep -q sugya_window_ "$2"; then
-        cc -arch "$1" "$2" runtime.c window.c -fobjc-arc window_mac.m -framework Cocoa -framework QuartzCore -o "$3"
-    elif [ "$(uname -s)" = Darwin ]; then cc -arch "$1" "$2" runtime.c -o "$3"
-    else cc "$2" runtime.c -o "$3" -lm; fi
+    elif [ "$(uname -s)" = Darwin ]; then
+        # Compile each C file only once for an architecture.
+        [ -f "$d/runtime-$1.o" ] || cc -arch "$1" -c runtime.c -o "$d/runtime-$1.o"
+        if grep -q sugya_window_ "$2"; then
+            if [ ! -f "$d/window_mac-$1.o" ]; then
+                cc -arch "$1" -c window.c -o "$d/window-$1.o"
+                cc -arch "$1" -fobjc-arc -c window_mac.m -o "$d/window_mac-$1.o"
+            fi
+            cc -arch "$1" "$2" "$d/runtime-$1.o" "$d/window-$1.o" "$d/window_mac-$1.o" \
+                -framework Cocoa -framework QuartzCore -o "$3"
+        else cc -arch "$1" "$2" "$d/runtime-$1.o" -o "$3"; fi
+    else
+        [ -f "$d/runtime.o" ] || cc -c runtime.c -o "$d/runtime.o"
+        cc "$2" "$d/runtime.o" -o "$3" -lm
+    fi
 }
 run() {
     "$d/sugya" "$1" ${OPT:-} --platform $platform --arch "$arch" > "$d/program.s"
