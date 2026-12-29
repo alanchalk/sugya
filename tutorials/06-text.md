@@ -40,7 +40,7 @@ What do these two lines print?
 12
 ```
 
-`אוסיף` calculates, and `צרף` puts characters side by side. When both appear, Sugya
+&lrm;`אוסיף` calculates, and `צרף` puts characters side by side. When both appear, Sugya
 works from the first to the last, so put the calculation in parentheses:
 
 ```text
@@ -101,7 +101,7 @@ before a name means that it is text:
 שלום רבא
 ```
 
-`שם` is text, and `פעמים` ("times") is a number. For numbers you can also write
+&lrm;`שם` is text, and `פעמים` ("times") is a number. For numbers you can also write
 `מנינא`, but you do not have to.
 
 If the function **returns** text, write `מילתא` before its own name too:
@@ -188,7 +188,7 @@ This counts how often א appears. As you see, `שוי` compares text too.
 
 ## Step 6: ready-made methods
 
-`מנין` is a **method**: a function that belongs to a value, and is called with a
+&lrm;`מנין` is a **method**: a function that belongs to a value, and is called with a
 dot. These are the most useful ones for text:
 
 | Method | Result |
@@ -235,12 +235,12 @@ says that a number was expected and text was received:
 קשיא בשורה 2 — ציפיתי למנינא וקיבלתי מילתא
 ```
 
-`"5".מספר()` turns it into the number 5. A variable also keeps its type, so one that
+&lrm;`"5".מספר()` turns it into the number 5. A variable also keeps its type, so one that
 was created with a number cannot hold text later.
 
 ## Remember
 
-- `צרף` joins, and `אוסיף` adds. Put calculations in parentheses.
+- &lrm;`צרף` joins, and `אוסיף` adds. Put calculations in parentheses.
 - Write `מילתא` before a text parameter, and before a function that returns text.
 - Positions go from 0 to the length minus 1.
 - Methods return new text and leave the original unchanged.

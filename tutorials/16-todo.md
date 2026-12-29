@@ -63,9 +63,9 @@ window:
 1
 ```
 
-- `הוסף` ignores a task that has only spaces, and `קצוץ` removes spaces at the ends. It
+- &lrm;`הוסף` ignores a task that has only spaces, and `קצוץ` removes spaces at the ends. It
   adds to both lists, so they stay equally long.
-- `נותרו` ("are left") counts. `לא` turns 0 into 1 and 1 into 0, so each unfinished task
+- &lrm;`נותרו` ("are left") counts. `לא` turns 0 into 1 and 1 into 0, so each unfinished task
   adds 1.
 
 ## Step 2: show it
@@ -87,7 +87,7 @@ Now the window. Add a method to the class that draws one check box for each task
 The line in the middle is the pattern that you know: give the component its value, and
 store the result. This time the value is in a list.
 
-`הסתר` ("hide") is a parameter. A task is skipped only if finished tasks are hidden
+&lrm;`הסתר` ("hide") is a parameter. A task is skipped only if finished tasks are hidden
 **and** this one is finished.
 
 Now delete the test lines at the end, but keep `יהא ר`. Put the two imports after the
@@ -142,7 +142,7 @@ to the class:
     }
 ```
 
-`מטלות` and `דידי.מטלות` are different here. The first is the new list, a variable of
+&lrm;`מטלות` and `דידי.מטלות` are different here. The first is the new list, a variable of
 the method. The second is the field, which receives the new list at the end.
 
 ## Step 4: arrange the window
@@ -270,7 +270,7 @@ open ones, or only finished ones.
 <details>
 <summary>Hint</summary>
 
-`בחירה` returns 0, 1 or 2. Pass this number to `צייר`. When must a task be shown?
+&lrm;`בחירה` returns 0, 1 or 2. Pass this number to `צייר`. When must a task be shown?
 
 </details>
 

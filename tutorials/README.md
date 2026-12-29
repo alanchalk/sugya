@@ -1,6 +1,6 @@
 # Learn Sugya
 
-Eighteen short lessons, from a first program to applications with windows. No
+Twenty-one short lessons, from a first program to applications with windows. No
 programming experience is needed. You should know how to open Terminal and edit a text
 file, and be able to read Hebrew letters.
 
@@ -52,6 +52,16 @@ program and adds one idea at a time.
 |---|---|
 | [17. Under the hood](17-machine.md) | Assembly, optimization, building |
 | [18. Mathematics](18-math.md) | Random numbers, π and √2 from the Gemara; any time after lesson 5 |
+
+## More about classes
+
+You can do these lessons any time after lesson 10.
+
+| Lesson | You learn |
+|---|---|
+| [19. Constructors and private members](19-constructors.md) | `בנה` and `צניעא` |
+| [20. Inheritance](20-inheritance.md) | `תולדת`, `אב`, replacing methods |
+| [21. Interfaces](21-interfaces.md) | `תנאי` and `מקיים` |
 
 ## Finished programs
 

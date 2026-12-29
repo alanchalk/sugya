@@ -87,7 +87,7 @@ round. This is the sum of 1 to 10:
 55
 ```
 
-`סכום` starts at 0 because nothing has been added yet. The last line is after the
+&lrm;`סכום` starts at 0 because nothing has been added yet. The last line is after the
 block, so it prints only the final result. What would you see if you moved it
 inside? The sum after every round. That is a useful way to look for mistakes.
 
@@ -123,7 +123,7 @@ cannot check for 0 in the condition, because the number has not been read yet.
 
 ## Step 5: skip a round
 
-`זיל` ("go") skips the rest of this round and goes back to the condition. Here it
+&lrm;`זיל` ("go") skips the rest of this round and goes back to the condition. Here it
 skips multiples of 3:
 
 ```text
@@ -178,7 +178,7 @@ The inner loop runs from beginning to end in **every** round of the outer one.
 23
 ```
 
-`טור ליהוי 1` inside the outer loop is essential. Without it, `טור` would still be
+&lrm;`טור ליהוי 1` inside the outer loop is essential. Without it, `טור` would still be
 4 in the second round, and the inner loop would not run again.
 
 In nested loops, `פוק` and `זיל` affect only the innermost loop around them.
@@ -200,7 +200,7 @@ Using `פוק` outside a loop. The message says exactly that:
 
 - A counting loop needs a start, a condition and a step.
 - Create the variable that collects a result before the loop.
-- `פוק` leaves the loop, and `זיל` starts the next round.
+- &lrm;`פוק` leaves the loop, and `זיל` starts the next round.
 - Control-C stops a program that is stuck.
 
 ## Questions

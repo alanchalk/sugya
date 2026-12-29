@@ -32,7 +32,7 @@ are left over (`שיורא`):
 2
 ```
 
-`בציר` before a single number makes it negative: `בציר 7` is -7.
+&lrm;`בציר` before a single number makes it negative: `בציר 7` is -7.
 
 ## Step 2: which operation comes first?
 
@@ -118,7 +118,7 @@ Predict the output before you run this:
 20
 ```
 
-`כפול` ("double") was calculated once, on line 3, when the price was 10. It stores
+&lrm;`כפול` ("double") was calculated once, on line 3, when the price was 10. It stores
 the number 20 and not the calculation, so a later change to the price does not
 affect it.
 
@@ -217,10 +217,10 @@ the lines before it do run:
 
 ## Remember
 
-- `יהא` creates a variable, once. `ליהוי` alone changes it.
-- `קבוע` creates a value that never changes.
+- &lrm;`יהא` creates a variable, once. `ליהוי` alone changes it.
+- &lrm;`קבוע` creates a value that never changes.
 - The right side is calculated first, and then stored.
-- `פליג` drops the fraction, and `שיורא` gives what is left.
+- &lrm;`פליג` drops the fraction, and `שיורא` gives what is left.
 - Zero to ten can also be words:
   `אפס חד תרין תלת ארבע חמש שית שבע תמני תשע עשר`. These words, like the
   operations, cannot be names of variables.
@@ -283,7 +283,7 @@ How many times does 60 fit into 135? What is left?
 
 </details>
 
-**3.** `א` is 3 and `ב` is 8. Swap them, so that `א` is 8 and `ב` is 3. Do not
+&lrm;**3.** `א` is 3 and `ב` is 8. Swap them, so that `א` is 8 and `ב` is 3. Do not
 write the numbers 3 and 8 again.
 
 <details>

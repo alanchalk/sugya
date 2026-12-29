@@ -7,7 +7,7 @@ You need: conditions and loops from [lesson 4](04-loops.md).
 
 ## Step 1: name some work
 
-`מהלך` ("a procedure") gives a block a name. The block does not run where you write
+&lrm;`מהלך` ("a procedure") gives a block a name. The block does not run where you write
 it. It runs whenever you **call** it, by writing its name with parentheses:
 
 ```text
@@ -54,7 +54,7 @@ with commas. There can be up to six.
 
 ## Step 3: get a result back
 
-`הצגכפול` prints its result, so the program cannot use it any further. `הדר`
+&lrm;`הצגכפול` prints its result, so the program cannot use it any further. `הדר`
 ("return") sends the result back to the place of the call:
 
 ```text
@@ -220,8 +220,8 @@ Passing the wrong number of values. The message says "wrong number of arguments"
 
 ## Remember
 
-- `מהלך` defines, and the name with parentheses calls.
-- `הדר` returns a value and ends the function.
+- &lrm;`מהלך` defines, and the name with parentheses calls.
+- &lrm;`הדר` returns a value and ends the function.
 - A function sees its parameters, its own variables, and simple constants.
 - You may call a function above the line that defines it.
 
@@ -247,7 +247,7 @@ Passing the wrong number of values. The message says "wrong number of arguments"
 17
 ```
 
-`א(7)` is 7, and `א(50)` is 10. The function limits a number to at most 10.
+&lrm;`א(7)` is 7, and `א(50)` is 10. The function limits a number to at most 10.
 
 </details>
 
@@ -299,7 +299,7 @@ you know the answer and can return.
 19
 ```
 
-`הדר נ טפי 1` returns the answer to the comparison, so 1 is not a prime. Notice how
+&lrm;`הדר נ טפי 1` returns the answer to the comparison, so 1 is not a prime. Notice how
 clearly the main loop reads, now that the test has a name.
 
 </details>
