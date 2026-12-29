@@ -287,6 +287,51 @@ Read a signed integer with `בעי()`:
 תא שמע(מספר)
 ```
 
+### Mathematics
+
+`אייתי חושבנא`, at the top of the file, imports mathematical functions:
+
+```text
+לשנא דארמית
+אייתי חושבנא
+תא שמע(חושבנא.פאי(10))
+תא שמע(חושבנא.אקראי(1, 6))
+```
+
+Sugya has only integers, so each constant is a function that multiplies its
+argument. Pass a larger number for more digits: `חושבנא.אוילר(1000)` is 2718.
+
+| Constant | Meaning |
+|---|---|
+| `חושבנא.פאי(נ)` | `נ` times π, which is 3: the circumference of a circle `נ` wide |
+| `חושבנא.אלכסון(נ)` | `נ` times √2, which is 1⅖: the diagonal of a square with side `נ` |
+| `חושבנא.אוילר(נ)` | `נ` times e, 2.71828…, to about 15 digits |
+
+The first two follow the Gemara in Sukkah 8a: כל שיש בהיקפו שלשה טפחים יש בו רוחב
+טפח, and כל אמתא בריבועא אמתא ותרי חומשי באלכסונא. Tosafot there note that the
+second is not exact.
+
+| Function | Result |
+|---|---|
+| `חושבנא.אקראי(מזער, מרב)` | random integer, both ends included |
+| `חושבנא.זרע(נ)` | start the same random sequence again for the same `נ` |
+| `חושבנא.מוחלט(נ)` | absolute value |
+| `חושבנא.מזער(א, ב)`, `חושבנא.מרב(א, ב)` | smaller or larger of two |
+| `חושבנא.חזקה(בסיס, מעריך)` | power |
+| `חושבנא.שורש(נ)` | square root, rounded down |
+| `חושבנא.לוג(נ, בסיס)` | logarithm, rounded down |
+| `חושבנא.מחלק(א, ב)`, `חושבנא.כפולה(א, ב)` | greatest common divisor, least common multiple |
+| `חושבנא.עצרת(נ)` | factorial |
+| `חושבנא.ראשוני(נ)` | 1 if `נ` is prime, otherwise 0 |
+| `חושבנא.סינוס(מעלות, רדיוס)`, `חושבנא.קוסינוס(מעלות, רדיוס)` | sine or cosine of an angle in degrees, times `רדיוס` |
+
+Other results are rounded to the nearest integer. A result that is too large, or
+an argument without a result, such as `שורש` of a negative number, stops the
+program with an error. The random numbers are not suitable for passwords or other
+secrets. Sine and cosine use the exact π.
+
+See [examples/math.sugya](examples/math.sugya).
+
 ### Windows and components
 
 `כוותא` is a built-in object that opens a window. Import it at the top of the
@@ -794,7 +839,7 @@ and final frees.
 | File | Purpose |
 |---|---|
 | `sugya.cpp` | C++ compiler and assembly emitter |
-| `runtime.c` | Allocation, reference counting, text, arrays, input, and printing |
+| `runtime.c` | Allocation, reference counting, text, arrays, mathematics, input, and printing |
 | `window.c`, `window.h` | The `כוותא` window: components, layout and input |
 | `window_mac.m`, `window_linux.c`, `window_windows.cpp` | Drawing and events on each system |
 | `sugya` | Command-line interface for macOS and Linux |

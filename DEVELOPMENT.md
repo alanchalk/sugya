@@ -103,6 +103,7 @@ store declarations and generated state.
 - UTF-8 string copying
 - string joining
 - array growth, access and bounds checks
+- the `חושבנא` functions
 - printing
 
 The runtime is linked into every generated executable.
@@ -127,6 +128,10 @@ object, since the state of the one window is in `window.c`. A call directly on
 `אירועים` works in the same way. Importing `כוותא` also adds the shape classes in
 `importShapes()`. Their objects have ordinary fields, in the order that
 `window.c` expects, and `window.c` keeps a reference to each until it is removed.
+
+`חושבנא` is also imported this way, but its `sugya_math_` functions are in
+`runtime.c`, so using it does not link the window files. Add a function there and
+to `mathForms` in `importedMethod()`; its `EXTERN` line for Windows is automatic.
 
 `כל כמה ש` compiles like `אי`, since the loop around it provides the frames.
 
@@ -253,7 +258,7 @@ When debugging a generated program:
 
 ```sh
 ./sugya asm file.sugya > /tmp/file.s
-cc /tmp/file.s runtime.c -o /tmp/file
+cc /tmp/file.s runtime.c -o /tmp/file -lm
 /tmp/file
 ```
 
