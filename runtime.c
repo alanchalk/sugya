@@ -4,6 +4,9 @@
 #include <ctype.h>
 #include <string.h>
 #include <stddef.h>
+#include <limits.h>
+#include <math.h>
+#include <time.h>
 
 // Text is UTF-8. A Windows console needs to be told, and is restored at exit.
 #ifdef _WIN32
@@ -364,6 +367,128 @@ Value *sugya_text_join(Value *separator,Value *a) {
     sugya_release(a);
     return result;
 }
+
+// The functions of חושבנא. There are only integers, so a constant is given as a
+// multiple of its argument. Results that do not fit stop the program.
+static long long multiply(long long a,long long b) {
+    long long product=(long long)((unsigned long long)a*(unsigned long long)b);
+    if((a==-1 && b==LLONG_MIN) || (b==-1 && a==LLONG_MIN) ||
+       (b && b!=-1 && product/b!=a)) fail("גלישה בחשבון");
+    return product;
+}
+// The nearest integer, with halves away from zero.
+static long long rounded(double x) {
+    if(!(x>-9223372036854775808.0 && x<9223372036854775808.0)) fail("גלישה בחשבון");
+    return llround(x);
+}
+// Sukkah 8a: whatever is three handbreadths around is one handbreadth across.
+long long sugya_math_pi(long long n){return multiply(n,3);}
+// Sukkah 8a: a cubit in the square is a cubit and two fifths in the diagonal.
+long long sugya_math_diagonal(long long n) {
+    long long rest=n%5*7,whole=multiply(n/5,7);
+    rest=(rest+(rest<0?-2:2))/5;
+    if(rest>0?whole>LLONG_MAX-rest:whole<LLONG_MIN-rest) fail("גלישה בחשבון");
+    return whole+rest;
+}
+long long sugya_math_euler(long long n){return rounded((double)n*2.718281828459045235);}
+
+// SplitMix64. Good for games and simulations, but not for secrets.
+static unsigned long long random_state;
+static int random_ready;
+long long sugya_math_seed(long long n) {
+    random_state=(unsigned long long)n;
+    random_ready=1;
+    return n;
+}
+static unsigned long long random_bits(void) {
+    if(!random_ready) {
+        struct timespec now={0};
+        timespec_get(&now,TIME_UTC);
+        sugya_math_seed((long long)((unsigned long long)now.tv_sec*1000000007ULL
+            ^(unsigned long long)now.tv_nsec<<20^(unsigned long long)(uintptr_t)&now));
+    }
+    unsigned long long x=random_state+=0x9E3779B97F4A7C15ULL;
+    x=(x^x>>30)*0xBF58476D1CE4E5B9ULL;
+    x=(x^x>>27)*0x94D049BB133111EBULL;
+    return x^x>>31;
+}
+// Both ends are possible.
+long long sugya_math_random(long long low,long long high) {
+    if(low>high) fail("המזער גדול מן המרב");
+    unsigned long long count=(unsigned long long)high-(unsigned long long)low+1,x=random_bits();
+    if(!count) return (long long)x; // every integer
+    // Skip the first few values, which would make some results more likely.
+    while(x<(0-count)%count) x=random_bits();
+    return (long long)((unsigned long long)low+x%count);
+}
+
+long long sugya_math_absolute(long long n){return n<0?multiply(n,-1):n;}
+long long sugya_math_minimum(long long a,long long b){return a<b?a:b;}
+long long sugya_math_maximum(long long a,long long b){return a>b?a:b;}
+long long sugya_math_power(long long base,long long exponent) {
+    if(exponent<0) fail("מעריך שלילי");
+    long long result=1;
+    while(exponent) {
+        if(exponent&1) result=multiply(result,base);
+        exponent>>=1;
+        if(exponent) base=multiply(base,base);
+    }
+    return result;
+}
+// Rounded down. The estimate is corrected, since a double holds only 53 bits.
+long long sugya_math_root(long long n) {
+    if(n<0) fail("אין שורש למספר שלילי");
+    if(!n) return 0;
+    long long root=(long long)sqrt((double)n);
+    while(root>n/root) --root;
+    while(root+1<=n/(root+1)) ++root;
+    return root;
+}
+// Rounded down.
+long long sugya_math_logarithm(long long n,long long base) {
+    if(n<1 || base<2) fail("לוג צריך מספר חיובי ובסיס של 2 לפחות");
+    long long result=0;
+    while(n>=base) { n/=base; ++result; }
+    return result;
+}
+long long sugya_math_divisor(long long a,long long b) {
+    while(b) {
+        long long rest=b==-1?0:a%b;
+        a=b;
+        b=rest;
+    }
+    return sugya_math_absolute(a);
+}
+long long sugya_math_multiple(long long a,long long b) {
+    if(!a || !b) return 0;
+    return sugya_math_absolute(multiply(a/sugya_math_divisor(a,b),b));
+}
+long long sugya_math_factorial(long long n) {
+    if(n<0) fail("אין עצרת למספר שלילי");
+    long long result=1;
+    for(long long i=2;i<=n;++i) result=multiply(result,i);
+    return result;
+}
+long long sugya_math_prime(long long n) {
+    if(n<4) return n>1;
+    if(n%2==0 || n%3==0) return 0;
+    for(long long i=5;i<=n/i;i+=6) if(n%i==0 || n%(i+2)==0) return 0;
+    return 1;
+}
+// Degrees are reduced to a quarter circle, so that symmetric angles agree and
+// the exact values 0, 1/2 and 1 stay exact.
+static double sine(long long degrees) {
+    degrees%=360;
+    if(degrees<0) degrees+=360;
+    if(degrees>=180) return -sine(degrees-180);
+    if(degrees>90) degrees=180-degrees;
+    if(degrees==30) return 0.5;
+    if(degrees==90) return 1;
+    return sin((double)degrees*3.14159265358979323846/180);
+}
+long long sugya_math_sine(long long degrees,long long radius){return rounded(sine(degrees)*(double)radius);}
+long long sugya_math_cosine(long long degrees,long long radius){return sugya_math_sine(degrees%360+90,radius);}
+
 void sugya_print(Value *v){utf8_console();puts(data(v));sugya_release(v);}
 
 // Used by the ARM64 and Windows backends, since variadic calls differ between systems.

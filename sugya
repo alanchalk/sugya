@@ -121,7 +121,7 @@ link() {
             fail "Windows need GTK 3 and pkg-config. On Debian or Ubuntu: sudo apt install libgtk-3-dev pkg-config"
         # shellcheck disable=SC2046 # one word for each option
         cc "$@" "$home/window.c" "$home/window_linux.c" $(pkg-config --cflags --libs gtk+-3.0) -lm
-    else cc "$@"; fi
+    else cc "$@" -lm; fi
 }
 
 src=$(absolute "$1")

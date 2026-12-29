@@ -212,7 +212,7 @@ struct WindowsX86: X86 {
     int callReserve=0, callArguments=0;
     set<string> moduleCalls; // functions of imported modules
     string symbol(string name) override {
-        if(name.rfind("sugya_window_",0)==0) moduleCalls.insert(name);
+        if(name.rfind("sugya_window_",0)==0 || name.rfind("sugya_math_",0)==0) moduleCalls.insert(name);
         return name;
     }
     string argumentRegister(int i) {
@@ -523,8 +523,8 @@ struct Compiler {
     const Type arrayPrefix="סדרא ";
     // Built-in objects, whose names exist only in a file that imports them. There
     // is one of each, so the value itself is empty.
-    const Type window="כוותא", events="אירועים";
-    bool importable(const string& name) { return name==window || name==events; }
+    const Type window="כוותא", events="אירועים", mathematics="חושבנא";
+    bool importable(const string& name) { return name==window || name==events || name==mathematics; }
     set<Type> imported;
     // Built-in classes that come with the window. A program may define its own
     // class or function with the same name instead.
@@ -778,8 +778,27 @@ struct Compiler {
             {"מחוון",{{{"slider",{integer,integer,integer},integer}}}},
             {"בחירה",{{{"choice",{texts,integer},integer}}}}
         };
-        const Forms& methods=module==events?eventForms:windowForms;
-        const string family="sugya_window_";
+        const Forms mathForms={
+            {"פאי",{{{"pi",{integer},integer}}}},
+            {"אלכסון",{{{"diagonal",{integer},integer}}}},
+            {"אוילר",{{{"euler",{integer},integer}}}},
+            {"אקראי",{{{"random",{integer,integer},integer}}}},
+            {"זרע",{{{"seed",{integer},integer}}}},
+            {"מוחלט",{{{"absolute",{integer},integer}}}},
+            {"מזער",{{{"minimum",{integer,integer},integer}}}},
+            {"מרב",{{{"maximum",{integer,integer},integer}}}},
+            {"חזקה",{{{"power",{integer,integer},integer}}}},
+            {"שורש",{{{"root",{integer},integer}}}},
+            {"לוג",{{{"logarithm",{integer,integer},integer}}}},
+            {"מחלק",{{{"divisor",{integer,integer},integer}}}},
+            {"כפולה",{{{"multiple",{integer,integer},integer}}}},
+            {"עצרת",{{{"factorial",{integer},integer}}}},
+            {"ראשוני",{{{"prime",{integer},integer}}}},
+            {"סינוס",{{{"sine",{integer,integer},integer}}}},
+            {"קוסינוס",{{{"cosine",{integer,integer},integer}}}}
+        };
+        const Forms& methods=module==mathematics?mathForms:module==events?eventForms:windowForms;
+        const string family=module==mathematics?"sugya_math_":"sugya_window_";
         if(!methods.count(name)) throw runtime_error("פעולה לא מוכרת "+module+"."+name);
         vector<Type> args;
         if(!take(")")) {
