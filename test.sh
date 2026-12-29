@@ -20,10 +20,21 @@ link() {
     if [ $platform = windows ]; then
         ml64 -nologo -c -Fo "$3.obj" "$2" >&2
         cl -nologo "-Fe$3.exe" "$3.obj" "$d/runtime.obj" >&2
-    elif [ "$(uname -s)" = Darwin ] && grep -q sugya_window_ "$2"; then
-        cc -arch "$1" "$2" runtime.c window.c -fobjc-arc window_mac.m -framework Cocoa -framework QuartzCore -o "$3"
-    elif [ "$(uname -s)" = Darwin ]; then cc -arch "$1" "$2" runtime.c -o "$3"
-    else cc "$2" runtime.c -o "$3" -lm; fi
+    elif [ "$(uname -s)" = Darwin ]; then
+        # Compile each C file only once for an architecture.
+        [ -f "$d/runtime-$1.o" ] || cc -arch "$1" -c runtime.c -o "$d/runtime-$1.o"
+        if grep -q sugya_window_ "$2"; then
+            if [ ! -f "$d/window_mac-$1.o" ]; then
+                cc -arch "$1" -c window.c -o "$d/window-$1.o"
+                cc -arch "$1" -fobjc-arc -c window_mac.m -o "$d/window_mac-$1.o"
+            fi
+            cc -arch "$1" "$2" "$d/runtime-$1.o" "$d/window-$1.o" "$d/window_mac-$1.o" \
+                -framework Cocoa -framework QuartzCore -o "$3"
+        else cc -arch "$1" "$2" "$d/runtime-$1.o" -o "$3"; fi
+    else
+        [ -f "$d/runtime.o" ] || cc -c runtime.c -o "$d/runtime.o"
+        cc "$2" "$d/runtime.o" -o "$3" -lm
+    fi
 }
 run() {
     "$d/sugya" "$1" ${OPT:-} --platform $platform --arch "$arch" > "$d/program.s"
@@ -979,7 +990,140 @@ done <<'END'
 מהלך פ()\nא = 2\nהדרן\nקבוע א = 1|אין לשנות
 מהלך פ()\nהדר א\nהדרן\nקבוע א = בעי()|מחושב
 קבוע א|ציפיתי
-אי 1\nקבוע א = 1\nהדרן|מחוץ לבלוק
+אי 1\nקבוע א = 1\nא = 2\nהדרן|אין לשנות קבוע
+END
+# כל נ, and variables that live in a block
+cat > "$d/check" <<'END'
+מינא קופסה(מילתא שם) {
+}
+מהלך מילתא חפש(סדרא קופסה ק, מילתא שם) {
+    כל א בגו ק {
+        יהא זמני = א.שם צרף "!"
+        אי א.שם == שם {
+            הדר זמני
+        }
+    }
+    הדר "אין"
+}
+מהלך תחום(א) {
+    תא שמע("תחום")
+    הדר א
+}
+כל נ מן 2 עד תחום(5) {
+    תא שמע(נ)
+}
+כל נ מן 3 עד 3 {
+    תא שמע("לא")
+}
+כל נ מן 9223372036854775806 עד 9223372036854775807 {
+    תא שמע(נ)
+}
+כל נ מן -1 עד 1 + 1 {
+    יהא כפל = "כפל " צרף נ * 2
+    אי נ == 0 {
+        יהא פנימי = כפל צרף "?"
+        תא שמע(פנימי)
+        זיל
+    } ואי לאו {
+        יהא פנימי = 7
+        תא שמע(פנימי)
+    }
+    כל מ מן 0 עד 10 {
+        יהא זוג = נ צרף "," צרף מ
+        אי מ == 1 {
+            יהא עוד = זוג צרף "."
+            פוק
+        }
+        תא שמע(זוג)
+    }
+    תא שמע(כפל)
+}
+יהא נ = "אחר"
+יהא ק = [קופסה("א"), קופסה("ב")]
+תא שמע(חפש(ק, "ב"))
+תא שמע(חפש(ק, "ג"))
+כל א בגו ק {
+    א.שם = א.שם צרף "'"
+    אי ק.מנין() < 4 {
+        ק.הוסף(קופסה("ג"))
+    }
+}
+כל א בגו ק {
+    תא שמע(א.שם)
+}
+כל אות בגו "שׁל" צרף נ {
+    אי אות == "ח" {
+        פוק
+    }
+    תא שמע(אות)
+}
+כל א בגו "" {
+    תא שמע("לא")
+}
+כל א בגו סדרא מנינא(2) {
+    תא שמע(א)
+}
+יהא סיבוב = 0
+כל כמה ד סיבוב < 3 {
+    יהא מילה = "סיבוב " צרף סיבוב
+    סיבוב + 1
+    אי סיבוב == 2 {
+        זיל
+    }
+    תא שמע(מילה)
+}
+END
+test "$(run "$d/check")" = 'תחום
+2
+3
+4
+9223372036854775806
+7
+-1,0
+כפל -2
+כפל 0?
+7
+1,0
+כפל 2
+ב!
+אין
+א'"'"'
+ב'"'"'
+ג'"'"'
+ג'"'"'
+ש
+ׁ
+ל
+א
+0
+0
+סיבוב 0
+סיבוב 2'
+balanced
+test "$(run examples/for.sugya)" = '1 2 3 
+2 4 6 
+3 6 9 
+אמר אביי
+אמר רבא
+א
+ג'
+balanced
+while IFS='|' read -r bad message; do
+    printf "$bad\n" > "$d/check"
+    if "$d/sugya" "$d/check" >/dev/null 2>"$d/error"; then echo "No error: $bad" >&2; exit 1; fi
+    grep -q "$message" "$d/error" || { echo "Wrong error for: $bad" >&2; cat "$d/error" >&2; exit 1; }
+done <<'END'
+אי 1 {\nיהא א = 1\n}\nתא שמע(א)|משתנה לא מוכר
+אי 1 {\nיהא א = 1\n} ואי לאו {\nתא שמע(א)\n}|משתנה לא מוכר
+יהא א = 1\nאי 1 {\nיהא א = 2\n}|משתנה כבר קיים
+כל נ מן 1 עד 3 {\n}\nתא שמע(נ)|משתנה לא מוכר
+כל נ מן 1 עד 3 {\nנ = 5\n}|אין לשנות קבוע
+כל נ מן 1 עד 3 {\nכל נ מן 1 עד 3 {\n}\n}|משתנה כבר קיים
+כל נ מן "א" עד 3 {\n}|ציפיתי למנינא
+כל נ מן 1 {\n}|ציפיתי
+כל נ בגו 5 {\n}|אין איברים
+כל נ {\n}|ציפיתי
+כל נ מן 1 עד 3 4 {\n}|מילה מיותרת
 END
 # Mathematics
 test "$(run examples/math.sugya | head -4)" = '30

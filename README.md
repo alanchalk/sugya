@@ -549,12 +549,38 @@ The opening brace may be on the header or the next line.
 }
 ```
 
-Inside a loop:
+### Counting and going through a collection
+
+`כל … מן … עד` counts up from the first number to the second, which is not
+included. `כל … בגו` goes through the elements of an array, or the characters of a
+text:
+
+```text
+כל נ מן 0 עד 5 {
+    תא שמע(נ)
+}
+כל שם בגו ["אביי", "רבא"] {
+    תא שמע(שם)
+}
+```
+
+The limit and the collection are evaluated once, before the first round. Elements
+added to the array during the loop are included. The variable of the loop cannot be
+assigned, and does not exist after it.
+
+Inside any loop:
 
 - &lrm;`זיל` starts the next iteration
 - &lrm;`פוק` exits the loop
 
-See [examples/loops.sugya](examples/loops.sugya).
+See [examples/loops.sugya](examples/loops.sugya) and
+[examples/for.sugya](examples/for.sugya).
+
+### Variables in a block
+
+A variable declared inside `{` and `}` exists until the end of that block, and in a
+loop it is new in each round. Two separate blocks may use the same name, but a name
+that already exists around the block cannot be declared again.
 
 ## 7. Functions
 

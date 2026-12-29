@@ -416,9 +416,14 @@ the `Block` fields track this. A return inside a loop does not count.
 The first pass discovers function signatures before emitting code, so later
 definitions can be called by earlier definitions.
 
-The current implementation intentionally rejects declarations inside blocks.
-Do not remove this restriction without considering stack-frame and lifetime
-behavior.
+A variable declared inside a block belongs to it. `Block::names` lists the
+variables of a block, and `leaveScope()` releases and forgets them at its end.
+`slots` and `types` hold only the variables that exist at the current point, so
+`הדר` releases exactly those, and `פוק` and `זיל` release those of the blocks they
+leave. Every variable has a stack slot of its own, counted by `variables`.
+
+`כל נ` is compiled by `countedLoop()`. The limit, the array and the position are
+hidden variables in `Block::held`, which are released once, after the loop.
 
 ## 7. Memory and ownership rules
 
