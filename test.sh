@@ -710,7 +710,7 @@ test "$(run "$d/check")" = 2
 # The other architecture cannot always run here, but Apple tools can link it.
 if [ "$(uname -s)" = Darwin ]; then
     case $arch in arm64) other=x86_64;; *) other=arm64;; esac
-    for f in examples/*.sugya tutorials/examples/*.sugya "$d/check"; do
+    for f in examples/*.sugya "$d/check"; do
         "$d/sugya" "$f" ${OPT:-} --arch $other > "$d/other.s"
         link $other "$d/other.s" "$d/other"
     done
