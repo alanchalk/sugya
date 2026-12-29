@@ -677,6 +677,36 @@ cannot be extended so that an object could contain itself, and the shapes of
 
 See [examples/inheritance.sugya](examples/inheritance.sugya).
 
+### Private members
+
+`צניעא` before a field or a method makes it private:
+
+```text
+מינא חשבון(מילתא בעלים, צניעא מנינא יתרה) {
+    צניעא מהלך מותר(סכום) {
+        הדר סכום זוטר או שוי דידי.יתרה
+    }
+
+    מהלך משוך(סכום) {
+        אי דידי.מותר(סכום) {
+            דידי.יתרה בציר סכום
+        }
+        הדר דידי.יתרה
+    }
+}
+
+יהא א ליהוי חשבון("רבא", 100)
+תא שמע(א.משוך(30))
+```
+
+Only methods of the class that declares a private member can use it, on any object
+of that class. Reading `א.יתרה` elsewhere is a compile error, and so is using it in
+a subclass. Members without `צניעא` are public.
+
+The generated constructor still takes a value for every field, including private
+ones. A subclass cannot replace a private method or reuse the name of a private
+field. `צניעא` is a reserved word.
+
 ### Arrays
 
 `סדרא` is a built-in class for arrays that can grow. Every element has the same
@@ -718,7 +748,7 @@ The current implementation supports:
 - custom constructors
 - instance methods
 - inheritance and overridden methods
-- public fields
+- public and private fields and methods
 - shared object references
 - automatic reference counting
 - object fields and object arguments/returns with typed signatures
@@ -726,7 +756,6 @@ The current implementation supports:
 
 The current implementation does not yet support:
 
-- private fields
 - interfaces
 
 ## 9. Use the launcher

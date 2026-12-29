@@ -138,8 +138,10 @@ whether it succeeded:
 ```
 
 The rule is in one place. If every part of the program uses `משוך`, no account can
-go below zero. `תאר` ("describe") returns text, so it has `מילתא` before its name,
-as in lesson 6.
+go below zero. To make sure of that, write `צניעא` ("hidden") before the field, as in
+`צניעא מנינא יתרה`. Then only the methods of the class can use it.
+
+`תאר` ("describe") returns text, so it has `מילתא` before its name, as in lesson 6.
 
 ## Common mistakes
 

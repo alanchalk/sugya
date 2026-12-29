@@ -47,7 +47,7 @@ behavior is explicitly described elsewhere in this guide.
 | Objects inside objects | ✅ | Fields may hold objects of classes declared earlier. |
 | Inheritance | ✅ | `תולדת` names one parent; `אב` calls its version of a method. |
 | Polymorphism | ✅ | An overridden method is chosen by the class of the object. |
-| Private and public properties | Planned | All current fields are public. |
+| Private and public members | ✅ | `צניעא` limits a field or method to the class that declares it. |
 | Interfaces | Planned | No interface or capability contract exists. |
 | Arbitrary class names | ✅ | Identifier rules allow non-reserved UTF-8 names. |
 | Arbitrary property names | ✅ | Fields may use any valid, non-duplicate identifier. |

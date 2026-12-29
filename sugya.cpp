@@ -573,8 +573,9 @@ struct Compiler {
         if(name=="סדרא") throw runtime_error("אין סדרא בתוך סדרא");
         return arrayPrefix+name;
     }
-    struct Variable { string name; Type type; };
-    struct Function { string label; vector<Variable> args; Type returns; int line; };
+    // A field marked צניעא is private to the class that declares it.
+    struct Variable { string name; Type type; string privateTo=""; };
+    struct Function { string label; vector<Variable> args; Type returns; int line; bool hidden=false; };
     map<string,Function> functions;
     string current;
     bool returned=false; // whether every path to this point has returned
@@ -601,6 +602,15 @@ struct Compiler {
         for(Type t=type;!t.empty();t=parentOf(t))
             if(functions.count(t+"."+member)) return t+"."+member;
         throw runtime_error("פעולה לא מוכרת "+type+"."+member);
+    }
+    // Only the methods of a class may use its private members, on any object.
+    void checkAccess(const Type& owner,const string& member) {
+        if(!owners.count(current) || owners.at(current)!=owner)
+            throw runtime_error(member+" צניעא במינא "+owner);
+    }
+    void checkMethod(const string& name) {
+        size_t dot=name.find('.');
+        if(functions.at(name).hidden) checkAccess(name.substr(0,dot),name.substr(dot+1));
     }
     // The class whose בנה creates an object, or empty for the generated constructor.
     Type constructorOwner(Type type) {
@@ -667,6 +677,8 @@ struct Compiler {
                 bool same=own.returns==base.returns && own.args.size()==base.args.size();
                 for(size_t i=1;same && i<own.args.size();++i) same=own.args[i].type==base.args[i].type;
                 line=own.line;
+                if(own.hidden || base.hidden)
+                    throw runtime_error("פעולה צניעא אינה יכולה להחליף או להיות מוחלפת: "+item.first);
                 if(!same) throw runtime_error("החתימה של "+item.first+" שונה מזו של "+found->first);
             }
         }
@@ -693,6 +705,7 @@ struct Compiler {
             return integer;
         }
         string name=findMethod(parent,member);
+        checkMethod(name);
         target.load(slot("דידי"));
         callFunction(name,true);
         return functions.at(name).returns;
@@ -735,6 +748,7 @@ struct Compiler {
         if(!classes.count(type)) throw runtime_error("אין שדות לסוג "+type);
         auto& fields=classes.at(type);
         for(size_t i=0;i<fields.size();++i) if(fields[i].name==key) {
+            if(!fields[i].privateTo.empty()) checkAccess(fields[i].privateTo,key);
             type=fields[i].type;
             return 16+8*i;
         }
@@ -1095,7 +1109,7 @@ struct Compiler {
         string name=next();
         unsigned char c=name[0];
         if (!(isalpha(c)||c=='_'||c>=128) || name=="יהא" || name=="הדרן" ||
-            name=="תא" || name=="כל" || name=="אי" || name=="מהלך" || name=="אמר" || name=="הדר" || name=="ואי" || name=="פוק" || name=="זיל" || name=="אין" || name=="לאו" || name=="בעי" || name=="צרף" || name=="מינא" || name=="סדרא" || name=="תולדת" || name=="אב")
+            name=="תא" || name=="כל" || name=="אי" || name=="מהלך" || name=="אמר" || name=="הדר" || name=="ואי" || name=="פוק" || name=="זיל" || name=="אין" || name=="לאו" || name=="בעי" || name=="צרף" || name=="מינא" || name=="סדרא" || name=="תולדת" || name=="אב" || name=="צניעא")
             throw runtime_error("שם לא חוקי");
         return name;
     }
@@ -1324,6 +1338,7 @@ struct Compiler {
                 // The call may replace the field that holds a borrowed receiver.
                 if(!owned && !variable) { retain(); owned=true; }
                 string name=findMethod(type,member);
+                checkMethod(name);
                 callFunction(name,true,owned,methodLabel(type,member));
                 type=functions.at(name).returns;
                 owned=managed(type);
@@ -1588,6 +1603,13 @@ struct Compiler {
                 continue;
             }
             top=false;
+            bool hidden=take("צניעא");
+            if(hidden) {
+                if(owner.empty() || !current.empty() || (peek()!="מהלך" && peek()!="אמר"))
+                    throw runtime_error("צניעא שייך רק לשדה או למהלך של מינא");
+                tokens.erase(tokens.begin());
+                pos=0;
+            }
             if(braces) {
                 if(peek()=="הדרן") throw runtime_error("יש לסגור בלוק בעזרת }");
                 if(peek()=="}") {
@@ -1627,13 +1649,14 @@ struct Compiler {
                 if(!take(")")) {
                     do {
                         // Fields refer only to earlier classes, so objects never form cycles.
+                        bool privateField=take("צניעא");
                         Type type=typeName();
                         if(element(type)==owner || !known(type))
                             throw runtime_error("סוג שדה חייב להיות מוגדר קודם: "+type);
                         string key=identifier();
                         for(auto& f:fields) if(f.name==key) throw runtime_error("שדה כפול");
                         if(fields.size()>=30) throw runtime_error("יותר מדי שדות");
-                        fields.push_back({key,type});
+                        fields.push_back({key,type,privateField?owner:""});
                     } while(take(","));
                     expect(")");
                 }
@@ -1667,7 +1690,7 @@ struct Compiler {
                     if(classes.count(current) || imported.count(current)) throw runtime_error("שם כפול");
                 }
                 if (functions.count(current)) throw runtime_error("פעולה כבר קיימת");
-                Function f{"Lfn"+to_string(functions.size()),{},returns,line};
+                Function f{"Lfn"+to_string(functions.size()),{},returns,line,hidden};
                 if(!owner.empty()) f.args.push_back({"דידי",owner});
                 expect("(");
                 if (!take(")")) {
