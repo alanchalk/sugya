@@ -540,6 +540,37 @@ struct Compiler {
     static const size_t maxArguments=6;
 
     map<string,vector<Variable>> classes;
+    set<string> fixed;      // constants of the function being emitted
+    // Constants of the main program with a simple value, which functions share.
+    // Each use there evaluates these tokens again. Empty if it is not simple.
+    map<string,vector<string>> constants;
+    // קבוע is not reserved: only a declaration has a name directly after it.
+    bool startsConstant() {
+        static const set<string> others={"=",".","[","(","+","-"};
+        return tokens.size()>1 && tokens[0]=="קבוע" && !others.count(tokens[1]);
+    }
+    void recordConstant() {
+        static const set<string> simple={"(",")","+","-","*","/","%","==","!=","<",">","<=",">=","&&","||","!","צרף","אין","לאו"};
+        if(tokens.size()<4 || constants.count(tokens[1])) return;
+        vector<string> value(tokens.begin()+3,tokens.end());
+        for(auto& token:value) {
+            auto known=constants.find(token);
+            if(token[0]!='"' && !isdigit((unsigned char)token[0]) && !simple.count(token) &&
+               (known==constants.end() || known->second.empty())) { value.clear(); break; }
+        }
+        constants[tokens[1]]=value;
+    }
+    Type constant(string name) {
+        auto value=constants.at(name);
+        if(value.empty()) throw runtime_error("הערך של "+name+" מחושב, ולכן אינו מוכר בתוך פעולה");
+        size_t position=pos,end=chainEnd;
+        value.swap(tokens);
+        pos=0; chainEnd=string::npos;
+        Type type=expr();
+        value.swap(tokens);
+        pos=position; chainEnd=end;
+        return type;
+    }
     map<string,Type> types; // variables of the function being emitted
     map<string,string> owners;
     // Byte offset of a field, replacing type by the type of the field.
@@ -916,6 +947,9 @@ struct Compiler {
                 if(classes.count(t)) { construct(t); type=t; }
                 else { callFunction(t); type=functions.at(t).returns; call=true; }
                 owned=managed(type);
+            } else if (!slots.count(t) && !current.empty() && constants.count(t)) {
+                type=constant(t);
+                owned=managed(type);
             } else {
                 target.load(slot(t));
                 type=types.at(t);
@@ -1078,7 +1112,9 @@ struct Compiler {
             number(expr());
             target.branch(false,"Lend"+id);
         } else {
-            bool declare=take("יהא");
+            bool constant=startsConstant();
+            if(constant) ++pos;
+            bool declare=constant || take("יהא");
             size_t start=pos;
             string name=identifier();
             vector<string> path;
@@ -1115,10 +1151,13 @@ struct Compiler {
                 if (classes.count(name) || slots.count(name)) throw runtime_error("משתנה כבר קיים");
                 Type type=expr();
                 types[name]=type;
+                if(constant) fixed.insert(name);
                 int offset=8*(slots.size()+1);
                 slots[name]=offset;
                 target.store(offset,{},false);
             } else {
+                if(path.empty() && (fixed.count(name) || (!slots.count(name) && constants.count(name))))
+                    throw runtime_error("אין לשנות קבוע: "+name);
                 int offset=slot(name);
                 Type type=types.at(name);
                 if(path.empty() && borrowed(name)) throw runtime_error("אין להחליף את דידי");
@@ -1247,6 +1286,7 @@ struct Compiler {
                 else if (!current.empty() && tokens.size()==1) { current.clear(); continue; }
                 else throw runtime_error("הדרן לא תקין");
             }
+            if(current.empty() && !nesting && startsConstant()) recordConstant();
             bodies[current].push_back({line,tokens});
         }
         if (!owner.empty() || !current.empty() || nesting) throw runtime_error(braces?"חסר }":"חסר הדרן");
@@ -1263,7 +1303,7 @@ struct Compiler {
         output<<target.header();
         auto emit=[&](string name, Function f) {
             current=name;
-            slots.clear(); types.clear(); returned=false;
+            slots.clear(); types.clear(); fixed.clear(); returned=false;
             target.code.str("");
             for (size_t i=0;i<f.args.size();++i) {
                 slots[f.args[i].name]=8*(i+1);

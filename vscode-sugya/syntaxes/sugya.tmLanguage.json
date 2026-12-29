@@ -101,7 +101,7 @@
         },
         {
           "name": "keyword.declaration.sugya",
-          "match": "(?<![\\p{L}\\p{N}_])(יהא|ליהוי|מינא|מהלך|אמר|רב)(?![\\p{L}\\p{N}_])"
+          "match": "(?<![\\p{L}\\p{N}_])(יהא|קבוע|ליהוי|מינא|מהלך|אמר|רב)(?![\\p{L}\\p{N}_])"
         },
         {
           "name": "support.function.builtin.sugya",

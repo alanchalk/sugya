@@ -583,6 +583,53 @@ test "$(run "$d/check")" = '1558
 -1
 3
 -9223372036854775807'
+# Constants
+cat > "$d/check" <<'END'
+לשנא דארמית
+מהלך שטח(ר) {
+    קבוע כפל ליהוי 2
+    הדר ר זימני רוחב זימני כפל
+}
+מהלך מילתא ברך(מילתא שם) {
+    הדר ברכה צרף שם צרף ברכה.מנין()
+}
+מהלך מקומי(רוחב) {
+    רוחב אוסיף 1
+    הדר רוחב
+}
+קבוע בסיס ליהוי בציר 3
+קבוע רוחב ליהוי (בסיס אוסיף 8) זימני 2
+קבוע ברכה ליהוי "שלום "
+קבוע ס ליהוי [1, 2]
+ס[0] ליהוי 7
+ס.הוסף(4)
+תא שמע(שטח(3))
+תא שמע(ברך("אביי"))
+תא שמע(מקומי(1))
+תא שמע(ס[0] אוסיף ס.מנין() אוסיף רוחב)
+יהא קבוע ליהוי 1
+קבוע אוסיף 1
+תא שמע(קבוע)
+END
+test "$(run "$d/check")" = '60
+שלום אביי5
+2
+20
+2'
+while IFS='|' read -r source message; do
+    printf "$source\n" > "$d/check"
+    if "$d/sugya" "$d/check" >/dev/null 2>"$d/error"; then echo "No error: $source" >&2; exit 1; fi
+    grep -q "$message" "$d/error" || { echo "$source" >&2; cat "$d/error" >&2; exit 1; }
+done <<'END'
+קבוע א = 1\nא = 2|אין לשנות
+קבוע א = 1\nא + 1|אין לשנות
+קבוע א = 1\nיהא א = 2|קיים
+קבוע א = 1\nקבוע א = 2|קיים
+מהלך פ()\nא = 2\nהדרן\nקבוע א = 1|אין לשנות
+מהלך פ()\nהדר א\nהדרן\nקבוע א = בעי()|מחושב
+קבוע א|ציפיתי
+אי 1\nקבוע א = 1\nהדרן|מחוץ לבלוק
+END
 # Windows are drawn on macOS only. A script stands in for the user.
 if [ "$(uname -s)" = Darwin ]; then
     test "$(SUGYA_WINDOW_SCRIPT="click 100 87;type אבייx;delete;click 316 136;click 265 227;click 265 227;save $d/window.png" \
