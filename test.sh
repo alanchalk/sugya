@@ -1198,6 +1198,78 @@ for bad in 'תא שמע(חושבנא.פאי(1))' 'אייתי חושבנא\nתא 
     if "$d/sugya" "$d/check" >/dev/null 2>"$d/error"; then echo "No error: $bad" >&2; exit 1; fi
     grep -q קשיא "$d/error"
 done
+# Input, arguments and files
+cat > "$d/check" <<'END'
+אייתי עלמא
+אייתי כתבא
+תא שמע(בעי() + 1)
+תא שמע("<" צרף עלמא.שורה() צרף ">")
+כל כמה ד עלמא.נשאר() {
+    תא שמע("<" צרף עלמא.שורה() צרף ">")
+}
+כל א בגו עלמא.ארגומנטים() {
+    תא שמע("ארגומנט " צרף א)
+}
+תא שמע(עלמא.סביבה("SUGYA_TEST") צרף "|" צרף עלמא.סביבה("SUGYA_NONE"))
+תא שמע(עלמא.זמן() > 1700000000000)
+END
+printf ' 41 \r\nשלום עולם\r\n\nסוף' > "$d/input"
+test "$(run "$d/check" < "$d/input")" = '42
+<שלום עולם>
+<>
+<סוף>
+|
+1'
+balancedInput() { SUGYA_TRACE=1 "$d/program" "$@" < "$d/input" 2>"$d/trace" >/dev/null
+    test "$(grep -c '^new' "$d/trace")" = "$(grep -c '^release.* refs=0' "$d/trace")"; }
+balancedInput א ב
+SUGYA_TEST=ערך "$d/program" 'א ב' '' x < "$d/input" | tr -d '\r' | tail -5 > "$d/output"
+test "$(cat "$d/output")" = 'ארגומנט א ב
+ארגומנט 
+ארגומנט x
+ערך|
+1'
+cat > "$d/check" <<END
+אייתי עלמא
+אייתי כתבא
+יהא נ = "$d/קובץ א.txt"
+תא שמע(כתבא.קיים(נ))
+כתבא.כתוב(נ, "אחד\nשנים")
+כתבא.הוסף(נ, "\nשלש")
+תא שמע(כתבא.קיים(נ))
+כל ש בגו כתבא.קרא(נ).חלק("\n") {
+    תא שמע(ש)
+}
+כתבא.כתוב(נ, "")
+תא שמע(כתבא.קרא(נ).מנין())
+כתבא.מחק(נ)
+תא שמע(כתבא.קיים(נ))
+END
+test "$(run "$d/check")" = '0
+1
+אחד
+שנים
+שלש
+0
+0'
+balanced
+printf 'א ב\nג\n' > "$d/input"
+test "$(run examples/files.sugya < "$d/input")" = 'קלט: 2 שורות, 3 מילים'
+balancedInput "$d/input" חסר
+printf 'אייתי עלמא\nתא שמע(1)\nעלמא.שגיאה("אוי")\nעלמא.סיים(3)\nתא שמע(2)\n' > "$d/check"
+status=0
+run "$d/check" > "$d/printed" 2>"$d/error" || status=$?
+test "$status $(cat "$d/printed") $(tr -d '\r' < "$d/error" | tail -1)" = '3 1 אוי'
+for bad in 'כתבא.קרא("/אין/כזה")' 'כתבא.כתוב("/אין/כזה", "")' 'כתבא.מחק("/אין/כזה")' \
+    'עלמא.שורה()' 'עלמא.סיים(256)' 'בעי()'; do
+    printf 'אייתי עלמא\nאייתי כתבא\n%s\n' "$bad" > "$d/check"
+    if run "$d/check" </dev/null >/dev/null 2>"$d/error"; then echo "No error: $bad" >&2; exit 1; fi
+    grep -q קשיא "$d/error"
+done
+printf 'א\0ב' > "$d/input"
+printf 'אייתי עלמא\nעלמא.שורה()\n' > "$d/check"
+if run "$d/check" < "$d/input" 2>"$d/error"; then exit 1; fi
+grep -q 'תו אפס' "$d/error"
 # The name remains available for variables.
 echo 'יהא כוותא = "אב"
 תא שמע(כוותא.מנין())' > "$d/check"

@@ -287,6 +287,47 @@ Read a signed integer with `בעי()`:
 תא שמע(מספר)
 ```
 
+`אייתי עלמא`, at the top of the file, imports lines of text and the rest of the
+world around the program:
+
+| Function | Result |
+|---|---|
+| `עלמא.שורה()` | the next line of input, as text |
+| `עלמא.נשאר()` | 1 if there is more input; waits for it if needed |
+| `עלמא.ארגומנטים()` | the arguments given to the program, as `סדרא מילתא` |
+| `עלמא.סביבה(שם)` | an environment variable, or empty text |
+| `עלמא.זמן()` | milliseconds since the start of 1970 |
+| `עלמא.שגיאה(מילתא)` | prints to standard error |
+| `עלמא.סיים(קוד)` | ends the program with this exit status, 0 to 255 |
+
+```text
+לשנא דארמית
+אייתי עלמא
+כל כמה ד עלמא.נשאר() {
+    תא שמע(עלמא.שורה().הפוך())
+}
+```
+
+`שורה` without more input stops the program with an error, so ask `נשאר` first.
+
+### Files
+
+`אייתי כתבא` imports functions for files of UTF-8 text. A relative path starts at
+the folder in which the program runs.
+
+| Function | Result |
+|---|---|
+| `כתבא.קרא(נתיב)` | the whole file as text |
+| `כתבא.כתוב(נתיב, מילתא)` | writes the file, replacing what it held |
+| `כתבא.הוסף(נתיב, מילתא)` | adds to the end of the file |
+| `כתבא.קיים(נתיב)` | whether there is a file or folder with this path |
+| `כתבא.מחק(נתיב)` | deletes a file, but not a folder |
+
+If the system refuses, the program stops with an error that includes the reason.
+Text is read and written exactly as it is, so add `"\n"` where a line should end.
+
+See [examples/files.sugya](examples/files.sugya).
+
 ### Mathematics
 
 &lrm;`אייתי חושבנא`, at the top of the file, imports mathematical functions:
@@ -860,7 +901,11 @@ ln -s "$PWD/sugya" ~/.local/bin/sugya
 ./sugya run file.sugya
 ```
 
-Compile, link, and execute a program.
+Compile, link, and execute a program. What follows `--` is passed to the program:
+
+```sh
+./sugya run examples/files.sugya -- README.md
+```
 
 ### Generate assembly
 
@@ -1019,7 +1064,7 @@ and final frees.
 | File | Purpose |
 |---|---|
 | `sugya.cpp` | C++ compiler and assembly emitter |
-| `runtime.c` | Allocation, reference counting, text, arrays, mathematics, input, and printing |
+| `runtime.c` | Allocation, reference counting, text, arrays, mathematics, files, input, and printing |
 | `window.c`, `window.h` | The `כוותא` window: components, layout and input |
 | `window_mac.m`, `window_linux.c`, `window_windows.cpp` | Drawing and events on each system |
 | `sugya` | Command-line interface for macOS and Linux |
