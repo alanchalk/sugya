@@ -16,8 +16,10 @@ This extension adds Sugya language support to VS Code.
 
 ## Setup
 
-The extension needs the `sugya` launcher from the Sugya repository. It looks in
-the workspace, beside the current file, and on the `PATH`.
+The extension does not include the compiler. Download or clone the
+[Sugya repository](https://github.com/yoirchalks/sugya) and follow its README
+to set up the `sugya` launcher. The extension looks for the launcher in the
+workspace, beside the current file, and on the `PATH`.
 
 To choose a compiler yourself, open a `.sugya` file and click `Sugya` in the
 status bar, or run `Sugya: Select Compiler` from the command palette. Pick a
