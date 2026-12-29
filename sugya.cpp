@@ -526,6 +526,9 @@ struct Compiler {
     const Type window="כוותא";
     bool importable(const string& name) { return name==window; }
     set<Type> imported;
+    // Built-in classes that come with the window. A program may define its own
+    // class or function with the same name instead.
+    set<Type> shapes;
     bool managed(const Type& t) { return t!=integer; }
     bool isArray(const Type& t) { return t.rfind(arrayPrefix,0)==0; }
     // The element type of an array, or the type itself.
@@ -596,7 +599,44 @@ struct Compiler {
         }
         throw runtime_error("שדה לא מוכר "+key);
     }
+    void importShapes() {
+        const vector<Variable> common={{"ימה",integer},{"קדימה",integer},{"מוצג",integer},{"צבע ",integer}};
+        const map<string,vector<Variable>> own={
+            {"עיגול",{{"רדיוס",integer}}},
+            {"מלבן",{{"רוחב",integer},{"גובה",integer}}},
+            {"תמונה",{{"קובץ",textual},{"רוחב",integer},{"גובה",integer}}},
+            {"כיתוב",{{"תוכן",textual},{"גודל",integer}}}
+        };
+        // The order is that of the fields in window.c. The space keeps the color
+        // out of reach, since צבע() sets it.
+        for(auto& item:own) {
+            shapes.insert(item.first);
+            auto& fields=classes[item.first]=common;
+            fields.insert(fields.end(),item.second.begin(),item.second.end());
+        }
+    }
+    void constructShape(string type) {
+        static const map<string,Method> constructors={
+            {"עיגול",{"circle",{integer,integer,integer},""}},
+            {"מלבן",{"rectangle",{integer,integer,integer,integer},""}},
+            {"תמונה",{"image",{textual,integer,integer,integer,integer},""}},
+            {"כיתוב",{"text",{textual,integer,integer,integer},""}}
+        };
+        runtimeCall(type,"sugya_window_new_",constructors.at(type),0);
+    }
+    // The shape is an owned result, and the runtime consumes it.
+    Type shapeMethod(string name) {
+        static const map<string,Method> methods={
+            {"צבע",{"color",{integer,integer,integer},integer}},
+            {"נלחץ",{"clicked",{},integer}},
+            {"הסר",{"remove",{},integer}}
+        };
+        if(!methods.count(name)) throw runtime_error("פעולה לא מוכרת "+name);
+        target.push();
+        return runtimeCall(name,"sugya_window_shape_",methods.at(name),1);
+    }
     void construct(string type) {
+        if(shapes.count(type)) { constructShape(type); return; }
         auto& fields=classes.at(type);
         unsigned mask=0;
         for(size_t i=0;i<fields.size();++i) {
@@ -1046,6 +1086,11 @@ struct Compiler {
                 type=importedMethod(type,member);
                 owned=managed(type);
                 call=anyCall=true;
+            } else if(shapes.count(type) && take("(")) {
+                if(!owned) retain();
+                type=shapeMethod(member);
+                owned=false;
+                call=anyCall=true;
             } else if((isArray(type) || type==textual) && take("(")) {
                 if(!owned) retain();
                 type=type==textual?textMethod(member):arrayMethod(type,member);
@@ -1219,7 +1264,7 @@ struct Compiler {
             expect("=");
             if (declare) {
                 if (!blocks.empty()) throw runtime_error("יש להכריז על משתנים מחוץ לבלוק");
-                if (classes.count(name) || slots.count(name) || imported.count(name)) throw runtime_error("משתנה כבר קיים");
+                if ((classes.count(name) && !shapes.count(name)) || slots.count(name) || imported.count(name)) throw runtime_error("משתנה כבר קיים");
                 Type type=expr();
                 types[name]=type;
                 if(constant) fixed.insert(name);
@@ -1290,6 +1335,7 @@ struct Compiler {
                 if(!peek().empty()) throw runtime_error("מילה מיותרת "+peek());
                 if(!top) throw runtime_error("אייתי צריך להיות בראש הקובץ");
                 imported.insert(name);
+                if(name==window) importShapes();
                 continue;
             }
             top=false;
@@ -1314,6 +1360,7 @@ struct Compiler {
                 if(nesting || !owner.empty() || !current.empty()) throw runtime_error("מינא בתוך בלוק");
                 owner=identifier();
                 if(owner==integer || owner==textual || imported.count(owner)) throw runtime_error("שם לא חוקי");
+                if(shapes.erase(owner)) classes.erase(owner);
                 if(classes.count(owner) || functions.count(owner)) throw runtime_error("שם כפול");
                 auto& fields=classes[owner];
                 expect("(");
@@ -1344,7 +1391,10 @@ struct Compiler {
                 if(pos+1<tokens.size() && tokens[pos+1]!="(") returns=typeName();
                 current=identifier();
                 if(!owner.empty()) { current=owner+"."+current; owners[current]=owner; }
-                else if(classes.count(current) || imported.count(current)) throw runtime_error("שם כפול");
+                else {
+                    if(shapes.erase(current)) classes.erase(current);
+                    if(classes.count(current) || imported.count(current)) throw runtime_error("שם כפול");
+                }
                 if (functions.count(current)) throw runtime_error("פעולה כבר קיימת");
                 Function f{"Lfn"+to_string(functions.size()),{},returns,line};
                 if(!owner.empty()) f.args.push_back({"דידי",owner});
