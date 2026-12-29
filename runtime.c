@@ -93,6 +93,8 @@ static void fail(const char *message) {
     fprintf(stderr,"קשיא: %s\n",message);
     exit(1);
 }
+// For window.c.
+void sugya_fail(const char *message){fail(message);}
 static intptr_t *items(Value *v){return (intptr_t*)v->fields[2];}
 static void free_items(Value *v) {
     if(v->mask&COUNTED_ITEMS)

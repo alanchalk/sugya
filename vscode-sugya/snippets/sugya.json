@@ -62,5 +62,16 @@
       "תא שמע(${1:\"text\"})"
     ],
     "description": "Print a Sugya expression"
+  },
+  "Window": {
+    "prefix": "window",
+    "body": [
+      "אייתי כוותא",
+      "כוותא.התחל(\"${1:title}\", ${2:400}, ${3:300})",
+      "כל כמה ד כוותא.פעיל() {",
+      "    $0",
+      "}"
+    ],
+    "description": "Import the window and draw it in a loop"
   }
 }

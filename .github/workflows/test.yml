@@ -28,10 +28,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: uname -sm
+      - name: GTK for window programs
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev pkg-config
       - run: sh test.sh
       - name: Launcher
         run: ./sugya run examples/hello.sugya $OPT
       - run: sh test-cli.sh
+      - run: sh test-window.sh
 
   windows:
     if: inputs.platform == 'all' || inputs.platform == 'windows'
@@ -82,8 +86,14 @@ jobs:
           Set-Content fail.sugya "תא שמע(חסר)"
           & .\sugya.cmd run fail.sugya @opt
           Check "compile error status" ($LASTEXITCODE -eq 1)
+          $env:SUGYA_WINDOW_SCRIPT = "click 265 227"
+          $out = (& .\sugya.cmd run examples\window.sugya @opt) -join "|"
+          Check "window: $out" ($LASTEXITCODE -eq 0 -and $out -eq ": 1")
           exit 0
       - name: Test suite
         if: always()
         # Name Git Bash explicitly, since "bash" may be the WSL launcher.
         run: '"%ProgramFiles%\Git\bin\bash.exe" test.sh'
+      - name: Window tests
+        if: always()
+        run: '"%ProgramFiles%\Git\bin\bash.exe" test-window.sh'

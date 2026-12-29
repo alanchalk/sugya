@@ -109,21 +109,62 @@ The runtime is linked into every generated executable.
 
 ### Window
 
-`window.m` implements `כוותא` with Cocoa and Core Text. `windowMethod()` in the
-compiler lists its functions. The launcher and `test.sh` link it only when the
-assembly calls `sugya_window_`. On other systems the compiler reports an error.
+`window.c` implements `כוותא`: components, layout, text editing and scripts. It
+draws and reads input only through the functions in `window.h`, which each system
+implements in one file:
+
+| File | Uses |
+|---|---|
+| `window_mac.m` | Cocoa, Core Graphics, Core Text |
+| `window_linux.c` | GTK 3, Cairo, Pango |
+| `window_windows.cpp` | Win32, GDI+, Uniscribe |
+
+A file must import `כוותא` with `אייתי כוותא`, which `compile()` accepts only
+before any other statement. `כוותא` is then a type whose value is an empty
+object, since the state of the one window is in `window.c`. A call directly on
+`כוותא` does not create that object.
+
+`אירועים` works in the same way. Importing `כוותא` also adds the shape classes in
+`importShapes()`. Their objects have ordinary fields, in the order that
+`window.c` expects, and `window.c` keeps a reference to each until it is removed.
+
+`כל כמה ש` compiles like `אי`, since the loop around it provides the frames.
+
+Add a component to `window.c`, and its name and arguments to `importedMethod()` in
+the compiler. A name may have several forms with different arguments. A form
+marked automatic leaves the position to the layout. The launchers and tests link
+these files only when the assembly calls `sugya_window_`.
 
 All drawing goes to a bitmap that is copied to the window once per frame. After
 each event the program draws twice, so that a change made late in a frame also
-reaches what was drawn earlier.
+reaches what was drawn earlier. An animation draws each frame once.
 
-`SUGYA_WINDOW_SCRIPT` replaces the window and the user, for tests:
+Focus, scrolling and dragging outlive a frame. They belong to an `Id`, made from
+the place of the component in the layout, or from its position if it has one.
+
+`SUGYA_WINDOW_SCRIPT` replaces the window and the user, for tests. It needs no
+display:
 
 ```sh
 SUGYA_WINDOW_SCRIPT='click 265 227; save /tmp/frame.png' ./sugya run examples/window.sugya
 ```
 
-The commands are `click X Y`, `move X Y`, `type TEXT`, `delete` and `save PATH`.
+Commands are separated by semicolons, and each is one event:
+
+| Command | Meaning |
+|---|---|
+| `click X Y`, `press X Y`, `release X Y`, `move X Y` | mouse, in pixels of the saved image from its top left corner |
+| `scroll N` | wheel, downward if positive |
+| `type TEXT` | type text |
+| `key NAME` | a key as `אירועים.נלחץ` names it, such as `פקודה+v` |
+| `hold NAME`, `let NAME` | keep a key down, and release it |
+| `delete` | Backspace |
+| `wait MS` | advance `כוותא.זמן()` |
+| `resize W H` | resize the window |
+| `save PATH` | write the last frame as PNG |
+
+Test with `sh test-window.sh`. Fonts differ between systems, so tests must not
+depend on the width or height of text.
 
 ### Launcher
 
@@ -687,12 +728,13 @@ The current implementation intentionally does not support:
 - self-referential classes
 - inheritance
 - nested arrays or collections other than arrays
-- modules or imports
+- importing other source files
 - a separate intermediate representation
 - general optimization or register allocation
 - thread-safe reference counting
 - declarations inside blocks
-- windows outside macOS, animation, or more than one window
+- more than one window, or redrawing while the user drags its edge on macOS and Windows
+- composed input in windows, such as dead keys on macOS
 - a garbage collector
 
 The current implementation also has constraints that should be considered
@@ -738,6 +780,7 @@ Before submitting a change, verify:
 
 - [ ] Default compilation passes `sh test.sh`
 - [ ] Optimized compilation passes `OPT=-O sh test.sh`
+- [ ] Window changes pass `sh test-window.sh` on each system
 - [ ] New behavior has positive tests
 - [ ] Invalid behavior has negative tests
 - [ ] No reference-count leak or premature free is introduced

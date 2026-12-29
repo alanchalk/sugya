@@ -21,7 +21,7 @@ link() {
         ml64 -nologo -c -Fo "$3.obj" "$2" >&2
         cl -nologo "-Fe$3.exe" "$3.obj" "$d/runtime.obj" >&2
     elif [ "$(uname -s)" = Darwin ] && grep -q sugya_window_ "$2"; then
-        cc -arch "$1" "$2" runtime.c -fobjc-arc window.m -framework Cocoa -framework QuartzCore -o "$3"
+        cc -arch "$1" "$2" runtime.c window.c -fobjc-arc window_mac.m -framework Cocoa -framework QuartzCore -o "$3"
     elif [ "$(uname -s)" = Darwin ]; then cc -arch "$1" "$2" runtime.c -o "$3"
     else cc "$2" runtime.c -o "$3"; fi
 }
@@ -630,28 +630,6 @@ done <<'END'
 קבוע א|ציפיתי
 אי 1\nקבוע א = 1\nהדרן|מחוץ לבלוק
 END
-# Windows are drawn on macOS only. A script stands in for the user.
-if [ "$(uname -s)" = Darwin ]; then
-    test "$(SUGYA_WINDOW_SCRIPT="click 100 87;type אבייx;delete;click 316 136;click 265 227;click 265 227;save $d/window.png" \
-        run examples/window.sugya)" = 'אביי: 4'
-    test -s "$d/window.png"
-    # A reset, then typing with no field in focus.
-    test "$(SUGYA_WINDOW_SCRIPT='click 265 227;click 100 227;type א' run examples/window.sugya)" = ': 0'
-    SUGYA_WINDOW_SCRIPT='click 100 87;type אב;click 265 227' SUGYA_TRACE=1 run examples/window.sugya 2>"$d/error" >/dev/null
-    test "$(grep -c '^new' "$d/error")" = "$(grep -c 'refs=0$' "$d/error")"
-    # Drawing needs an open window.
-    echo 'כוותא.מלבן(1, 2, 3, 4)' > "$d/check"
-    if run "$d/check" 2>"$d/error"; then exit 1; fi
-    grep -q 'כוותא.התחל' "$d/error"
-    for bad in 'כוותא.חסר()' 'כוותא.צבע(1, 2)' 'כוותא.כתוב(1, 2, 3, 4)'; do
-        echo "$bad" > "$d/check"
-        if "$d/sugya" "$d/check" >/dev/null 2>"$d/error"; then exit 1; fi
-        grep -q קשיא "$d/error"
-    done
-else
-    if "$d/sugya" examples/window.sugya --platform $platform >/dev/null 2>"$d/error"; then exit 1; fi
-    grep -q macOS "$d/error"
-fi
 # The name remains available for variables.
 echo 'יהא כוותא = "אב"
 תא שמע(כוותא.מנין())' > "$d/check"
