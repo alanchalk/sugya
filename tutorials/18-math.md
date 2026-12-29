@@ -337,4 +337,4 @@ For a finished program that uses this lesson, see
 
 ---
 
-Previous: [Under the hood](17-machine.md) | [All lessons](README.md)
+Previous: [Under the hood](17-machine.md) | [All lessons](README.md) | Next: [Constructors and private members](19-constructors.md)

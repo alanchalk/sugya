@@ -748,6 +748,8 @@ Declare an interface before the classes that implement it. A literal such as
 that share only an interface. `תנאי` and `מקיים` are reserved words.
 
 See [examples/interfaces.sugya](examples/interfaces.sugya).
+[Tutorials 19 to 21](tutorials/19-constructors.md) teach constructors, private
+members, inheritance and interfaces step by step.
 
 ### Arrays
 
