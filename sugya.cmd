@@ -48,10 +48,7 @@ rem The tools print file names even on success, so show their output only on fai
 cl /nologo /std:c++17 /utf-8 /O2 /EHsc /Fo"%work%\sugyac.obj" /Fe"%work%\sugyac.exe" "%home%sugya.cpp" >"%log%" 2>&1
 if errorlevel 1 goto tool_failed
 
-rem A fixed name keeps paths outside the ANSI code page away from the compiler.
-copy /Y "%source%" "%work%\source.sugya" >nul
-if errorlevel 1 goto finish
-"%work%\sugyac.exe" "%work%\source.sugya" %optimize% --platform windows --arch x86_64 >"%work%\out.asm"
+"%work%\sugyac.exe" "%source%" %optimize% --platform windows --arch x86_64 >"%work%\out.asm"
 if errorlevel 1 goto finish
 if "%mode%"=="asm" goto show
 

@@ -275,7 +275,11 @@ SUGYA_TRACE=1 ./sugya run alias.sugya
 
 ### Phase 1: source collection
 
-`compile()` reads the source line by line and performs the first pass.
+`read()` splits a file into rows of tokens, after the rows of the files that it
+imports. `line` counts through all files, and `place()` turns it back into a file
+and a line for an error message.
+
+`compile()` goes through the rows and performs the first pass.
 
 It:
 

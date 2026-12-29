@@ -3,11 +3,14 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <shellapi.h>
+#pragma comment(lib,"shell32")
 #endif
 #include <iostream>
 #include <string>
 #include <sstream>
 #include <fstream>
+#include <filesystem>
 #include <map>
 #include <set>
 #include <vector>
@@ -815,6 +818,7 @@ struct Compiler {
         // The order is that of the fields in window.c. The space keeps the color
         // out of reach, since צבע() sets it.
         for(auto& item:own) {
+            if(classes.count(item.first) || interfaces.count(item.first) || functions.count(item.first)) continue;
             shapes.insert(item.first);
             auto& fields=classes[item.first]=common;
             fields.insert(fields.end(),item.second.begin(),item.second.end());
@@ -1776,19 +1780,47 @@ struct Compiler {
         if (!peek().empty()) throw runtime_error("מילה מיותרת "+peek());
     }
     bool optimize=false;
-    void compile(istream& src) {
-        // First collect signatures and split bodies from the main program.
-        using Row=pair<int,vector<string>>;
-        map<string,vector<Row>> bodies;
-        vector<Row> rows;
+    // The program and the files that it imports. Lines are numbered through all of
+    // them, so that a number is enough to find the file. The program comes first.
+    struct Source { filesystem::path path; int start; bool braces=false; };
+    vector<Source> sources;
+    size_t sourceOf(int number) {
+        size_t i=sources.size()-1;
+        while(i && sources[i].start>=number) --i;
+        return i;
+    }
+    string place() {
+        if(sources.empty()) return "";
+        size_t i=sourceOf(line);
+        return (i?"בקובץ "+sources[i].path.u8string()+" ":"")+"בשורה "+to_string(line-sources[i].start);
+    }
+    using Row=pair<int,vector<string>>;
+    static bool importsFile(const vector<string>& row) {
+        return row.size()>1 && row[0]=="אייתי" && row[1][0]=='"';
+    }
+    // Read a file into rows, after the rows of the files that it imports. Each file
+    // is read once, even if several others import it.
+    void read(const filesystem::path& path,vector<Row>& rows) {
+        for(auto& source:sources) {
+            error_code ignored;
+            if(source.path==path || filesystem::equivalent(source.path,path,ignored)) return;
+        }
+        ifstream src(path);
+        if(!src || filesystem::is_directory(path)) throw runtime_error("אין לפתוח את "+path.u8string());
+        size_t source=sources.size();
+        int start=lines;
+        sources.push_back({path,start});
+        vector<Row> own;
         bool braces=false;
         string s;
-        int nesting=0; string owner;
-        string contract; // the one being read
+        words=false;
+        line=start;
         while (getline(src,s)) {
             ++line;
-            if (line==1 && s.compare(0,3,"\xef\xbb\xbf")==0) s.erase(0,3);
-            if (line==1 && (s=="לשנא דארמית" || s=="לשנא דארמית\r")) {
+            lines=line;
+            bool first=line==start+1;
+            if (first && s.compare(0,3,"\xef\xbb\xbf")==0) s.erase(0,3);
+            if (first && (s=="לשנא דארמית" || s=="לשנא דארמית\r")) {
                 words=true;
                 continue;
             }
@@ -1797,23 +1829,54 @@ struct Compiler {
             // Split at brace tokens only. Strings and comments stay intact.
             vector<string> part;
             auto flush=[&](){
-                if(!part.empty()) rows.push_back({line,part});
+                if(!part.empty()) own.push_back({line,part});
                 part.clear();
             };
             for(auto& token:tokens) {
                 if(token=="{" || token=="}") {
                     braces=true;
                     flush();
-                    rows.push_back({line,{token}});
+                    own.push_back({line,{token}});
                 } else part.push_back(token);
             }
             flush();
         }
-        bool top=true; // only imports so far
+        sources[source].braces=braces;
+        for(auto& row:own) if(importsFile(row.second)) {
+            line=row.first;
+            read((path.parent_path()/filesystem::u8path(row.second[1].substr(1))).lexically_normal(),rows);
+        }
+        rows.insert(rows.end(),own.begin(),own.end());
+    }
+    int lines=0; // in all files so far
+    void compile(const filesystem::path& path) {
+        // First collect signatures and split bodies from the main program.
+        map<string,vector<Row>> bodies;
+        vector<Row> rows;
+        read(path,rows);
+        int nesting=0; string owner;
+        string contract; // the one being read
+        bool braces=false;
+        auto checkClosed=[&] {
+            if (!owner.empty() || !contract.empty() || !current.empty() || nesting) throw runtime_error(braces?"חסר }":"חסר הדרן");
+        };
+        bool top=true; // only imports so far in this file
+        size_t source=string::npos;
         for(size_t k=0;k<rows.size();++k) {
+            if(sourceOf(rows[k].first)!=source) {
+                checkClosed();
+                source=sourceOf(rows[k].first);
+                braces=sources[source].braces;
+                top=true;
+            }
             line=rows[k].first;
             tokens=rows[k].second;
             pos=0;
+            if(importsFile(tokens)) {
+                if(tokens.size()>2) throw runtime_error("מילה מיותרת "+tokens[2]);
+                if(!top) throw runtime_error("אייתי צריך להיות בראש הקובץ");
+                continue;
+            }
             // אייתי is not reserved: only an import has a name directly after it.
             if(tokens[0]=="אייתי" && (tokens.size()==1 || (tokens[1]!="=" && tokens[1]!="." && tokens[1]!="[" && tokens[1]!="("))) {
                 next();
@@ -1821,8 +1884,10 @@ struct Compiler {
                 if(!importable(name)) throw runtime_error("אין מה לייבא בשם "+name);
                 if(!peek().empty()) throw runtime_error("מילה מיותרת "+peek());
                 if(!top) throw runtime_error("אייתי צריך להיות בראש הקובץ");
-                imported.insert(name);
-                if(name==window) importShapes();
+                // A file imported earlier may have used the name.
+                if(classes.count(name) || interfaces.count(name) || functions.count(name)) throw runtime_error("שם כפול");
+                bool again=!imported.insert(name).second;
+                if(name==window && !again) importShapes();
                 continue;
             }
             top=false;
@@ -1967,9 +2032,10 @@ struct Compiler {
                 else throw runtime_error("הדרן לא תקין");
             }
             if(current.empty() && !nesting && startsConstant()) recordConstant();
+            else if(current.empty() && source) throw runtime_error("בקובץ מיובא מותרות רק הכרזות של מהלך, מינא, תנאי וקבוע");
             bodies[current].push_back({line,tokens});
         }
-        if (!owner.empty() || !contract.empty() || !current.empty() || nesting) throw runtime_error(braces?"חסר }":"חסר הדרן");
+        checkClosed();
         // Signatures may name classes declared later, so check them here.
         for(auto& item:functions) {
             line=item.second.line;
@@ -2049,16 +2115,26 @@ int main(int argc,char** argv) {
                "[--platform native|windows] > file.s\n";
         return 1;
     }
-    ifstream src(argv[1]);
-    if (!src) { cerr<<"Cannot open "<<argv[1]<<"\n"; return 1; }
+    // Arguments in argv have lost what the Windows code page cannot express.
+    filesystem::path file;
+#ifdef _WIN32
+    int count;
+    if(wchar_t** wide=CommandLineToArgvW(GetCommandLineW(),&count)) {
+        file=wide[1];
+        LocalFree(wide);
+    }
+#else
+    file=argv[1];
+#endif
+    if (!ifstream(file)) { cerr<<"Cannot open "<<file.u8string()<<"\n"; return 1; }
     X86 x86; WindowsX86 windows; Arm64 arm64;
     Target* target=&x86;
     if (platform=="windows") target=&windows;
     else if (arch=="arm64") target=&arm64;
     Compiler compiler(*target); compiler.optimize=optimize;
-    try { compiler.compile(src); }
+    try { compiler.compile(file); }
     catch (const exception& e) {
-        cerr<<"קשיא בשורה "<<compiler.line<<" — "<<e.what()<<"\n";
+        cerr<<"קשיא "<<compiler.place()<<" — "<<e.what()<<"\n";
         return 1;
     }
 }

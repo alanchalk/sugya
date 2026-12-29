@@ -1300,6 +1300,57 @@ test "$(run examples/maps.sugya)" = 'תנו: 3
 א ב
 * ד'
 balanced
+# Importing files, more than once and in a circle
+test "$(run examples/import.sugya)" = 'אביי, רבא, רב פפא.'
+mkdir "$d/ספריה"
+cat > "$d/check" <<'END'
+לשנא דארמית
+אייתי "ספריה/חיות.sugya"
+אייתי "ספריה/מספרים.sugya"
+תא שמע(כפול(מאה))
+כלב("א").הצג()
+END
+cat > "$d/ספריה/חיות.sugya" <<'END'
+לשנא דארמית
+אייתי "מספרים.sugya"
+מינא כלב(מילתא שם) {
+    מהלך הצג() {
+        תא שמע(דידי.שם צרף כפול(2) צרף מאה)
+    }
+}
+END
+cat > "$d/ספריה/מספרים.sugya" <<'END'
+אייתי חושבנא
+אייתי "../check"
+קבוע מאה = 100
+מהלך כפול(א)
+    הדר חושבנא.מרב(א * 2, 0)
+הדרן
+END
+test "$(run "$d/check")" = '200
+א4100'
+balanced
+while IFS='|' read -r bad message; do
+    printf "$bad\\n" > "$d/ספריה/מספרים.sugya"
+    printf 'אייתי "ספריה/מספרים.sugya"\nתא שמע(1)\n' > "$d/check"
+    if "$d/sugya" "$d/check" >/dev/null 2>"$d/error"; then echo "No error: $bad" >&2; exit 1; fi
+    grep -q "קשיא בקובץ .*מספרים.sugya בשורה $message" "$d/error" ||
+        { echo "Wrong error for: $bad" >&2; cat "$d/error" >&2; exit 1; }
+done <<'END'
+מהלך א()\nהדר חסר\nהדרן|2 — משתנה לא מוכר חסר
+מהלך א()\nהדר 1|2 — חסר הדרן
+\nתא שמע(1)|2 — בקובץ מיובא
+יהא א = 1|1 — בקובץ מיובא
+אייתי "אין"|1 — אין לפתוח
+מהלך א()\nהדרן\nאייתי "אין"|3 — אין לפתוח
+END
+printf 'אייתי "ספריה"\n' > "$d/check"
+if "$d/sugya" "$d/check" >/dev/null 2>"$d/error"; then exit 1; fi
+grep -q 'קשיא בשורה 1 — אין לפתוח' "$d/error"
+printf 'מהלך א()\nהדרן\n' > "$d/ספריה/מספרים.sugya"
+printf 'מהלך ב()\nהדרן\nאייתי "ספריה/מספרים.sugya"\n' > "$d/check"
+if "$d/sugya" "$d/check" >/dev/null 2>"$d/error"; then exit 1; fi
+grep -q 'קשיא בשורה 3 — אייתי צריך להיות בראש הקובץ' "$d/error"
 # Input, arguments and files
 cat > "$d/check" <<'END'
 אייתי עלמא
