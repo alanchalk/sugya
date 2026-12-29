@@ -4,6 +4,11 @@
   "description": "Sugya language support for VS Code",
   "version": "0.2.0",
   "publisher": "sugya",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yoirchalks/sugya.git",
+    "directory": "vscode-sugya"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
