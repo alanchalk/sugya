@@ -223,7 +223,8 @@ struct WindowsX86: X86 {
     int callReserve=0, callArguments=0;
     set<string> moduleCalls; // functions of imported modules
     string symbol(string name) override {
-        if(name.rfind("sugya_window_",0)==0 || name.rfind("sugya_math_",0)==0) moduleCalls.insert(name);
+        for(string family:{"sugya_window_","sugya_math_","sugya_world_","sugya_file_"})
+            if(name.rfind(family,0)==0) moduleCalls.insert(name);
         return name;
     }
     string argumentRegister(int i) {
@@ -548,8 +549,10 @@ struct Compiler {
     const Type arrayPrefix="סדרא ";
     // Built-in objects, whose names exist only in a file that imports them. There
     // is one of each, so the value itself is empty.
-    const Type window="כוותא", events="אירועים", mathematics="חושבנא";
-    bool importable(const string& name) { return name==window || name==events || name==mathematics; }
+    const Type window="כוותא", events="אירועים", mathematics="חושבנא", world="עלמא", files="כתבא";
+    bool importable(const string& name) {
+        return name==window || name==events || name==mathematics || name==world || name==files;
+    }
     set<Type> imported;
     // Built-in classes that come with the window. A program may define its own
     // class or function with the same name instead.
@@ -1023,8 +1026,26 @@ struct Compiler {
             {"סינוס",{{{"sine",{integer,integer},integer}}}},
             {"קוסינוס",{{{"cosine",{integer,integer},integer}}}}
         };
-        const Forms& methods=module==mathematics?mathForms:module==events?eventForms:windowForms;
-        const string family=module==mathematics?"sugya_math_":"sugya_window_";
+        const Forms worldForms={
+            {"ארגומנטים",{{{"arguments",{},texts}}}},
+            {"שורה",{{{"line",{},textual}}}},
+            {"נשאר",{{{"more",{},integer}}}},
+            {"סביבה",{{{"variable",{textual},textual}}}},
+            {"זמן",{{{"time",{},integer}}}},
+            {"שגיאה",{{{"error",{textual},integer}}}},
+            {"סיים",{{{"exit",{integer},integer}}}}
+        };
+        const Forms fileForms={
+            {"קרא",{{{"read",{textual},textual}}}},
+            {"כתוב",{{{"write",{textual,textual},integer}}}},
+            {"הוסף",{{{"append",{textual,textual},integer}}}},
+            {"קיים",{{{"exists",{textual},integer}}}},
+            {"מחק",{{{"remove",{textual},integer}}}}
+        };
+        const Forms& methods=module==mathematics?mathForms:module==events?eventForms:
+            module==world?worldForms:module==files?fileForms:windowForms;
+        const string family=module==mathematics?"sugya_math_":module==world?"sugya_world_":
+            module==files?"sugya_file_":"sugya_window_";
         if(!methods.count(name)) throw runtime_error("פעולה לא מוכרת "+module+"."+name);
         vector<Type> args;
         if(!take(")")) {
