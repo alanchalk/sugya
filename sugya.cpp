@@ -560,7 +560,7 @@ struct Compiler {
     Type element(const Type& t) { return isArray(t)?t.substr(arrayPrefix.size()):t; }
     bool known(const Type& t) {
         Type base=element(t);
-        return base==integer || base==textual || classes.count(base) || imported.count(base);
+        return base==integer || base==textual || classes.count(base) || interfaces.count(base) || imported.count(base);
     }
     // Objects and arrays cannot be printed or joined.
     void plain(const Type& t,string error) {
@@ -575,7 +575,7 @@ struct Compiler {
     }
     // A field marked צניעא is private to the class that declares it.
     struct Variable { string name; Type type; string privateTo=""; };
-    struct Function { string label; vector<Variable> args; Type returns; int line; bool hidden=false; };
+    struct Function { string label; vector<Variable> args; Type returns; int line; bool hidden=false, abstract=false; };
     map<string,Function> functions;
     string current;
     bool returned=false; // whether every path to this point has returned
@@ -584,8 +584,11 @@ struct Compiler {
     map<string,vector<Variable>> classes;
     set<string> customConstructors;
     // A subclass starts with the fields of its parent, so it can stand in for it.
-    struct Class { string parent; int id, line; };
+    struct Class { string parent; int id, line; set<string> interfaces; };
     map<string,Class> declared; // classes of the program
+    // An interface is a type with methods but no objects of its own. Its methods are
+    // in functions, marked abstract.
+    set<string> interfaces;
     map<string,string> dispatchers; // methods called by the class of the object
     string parentOf(const Type& t) {
         auto found=declared.find(t);
@@ -594,7 +597,11 @@ struct Compiler {
     // Whether a value of one type may be used where another is required. Arrays
     // must match exactly, since a subclass array cannot accept a parent object.
     bool fits(Type actual,const Type& required) {
-        for(;!actual.empty();actual=parentOf(actual)) if(actual==required) return true;
+        for(;!actual.empty();actual=parentOf(actual)) {
+            if(actual==required) return true;
+            auto found=declared.find(actual);
+            if(found!=declared.end() && found->second.interfaces.count(required)) return true;
+        }
         return false;
     }
     // The function that a class uses for a method, its own or an inherited one.
@@ -623,8 +630,13 @@ struct Compiler {
         string name=findMethod(type,member), key=type+"."+member;
         if(member=="בנה") return functions.at(name).label;
         if(dispatchers.count(key)) return dispatchers.at(key);
-        for(auto& item:declared) if(fits(item.first,type) && findMethod(item.first,member)!=name)
-            return dispatchers[key]="Lany"+to_string(dispatchers.size());
+        bool replaced=interfaces.count(type);
+        for(auto& item:declared)
+            replaced=replaced || (fits(item.first,type) && findMethod(item.first,member)!=name);
+        if(replaced) {
+            string label="Lany"+to_string(dispatchers.size());
+            return dispatchers[key]=label;
+        }
         return functions.at(name).label;
     }
     string emitDispatchers() {
@@ -634,16 +646,20 @@ struct Compiler {
             Type type=item.first.substr(0,dot);
             string member=item.first.substr(dot+1), name=findMethod(type,member);
             map<int,string> cases;
-            for(auto& c:declared) if(fits(c.first,type)) {
-                string own=findMethod(c.first,member);
-                if(own!=name) cases[c.second.id]=functions.at(own).label;
-            }
-            result+=target.dispatch(item.second,cases,functions.at(name).label);
+            for(auto& c:declared) if(fits(c.first,type))
+                cases[c.second.id]=functions.at(findMethod(c.first,member)).label;
+            // An interface has no version of its own, so any class can come last. If
+            // no class implements it, no object exists and this is never called.
+            string otherwise=!functions.at(name).abstract?functions.at(name).label:
+                             cases.empty()?item.second:cases.rbegin()->second;
+            for(auto c=cases.begin();c!=cases.end();)
+                if(c->second==otherwise) c=cases.erase(c); else ++c;
+            result+=target.dispatch(item.second,cases,otherwise);
         }
         return result;
     }
     // Objects are counted, so an object that could hold itself would never be freed.
-    // A field may also hold any subclass of its type.
+    // A field may also hold any subclass of its type, or any class that implements it.
     bool reaches(const Type& from,const Type& goal,set<Type>& seen) {
         for(auto& field:classes.at(from)) for(auto& c:declared) {
             if(!fits(c.first,element(field.type))) continue;
@@ -652,34 +668,44 @@ struct Compiler {
         }
         return false;
     }
+    // A replacement must accept the same call and return the same type.
+    void checkReplacement(const string& name,const string& replaced) {
+        auto &own=functions.at(name), &base=functions.at(replaced);
+        if(own.hidden || base.hidden)
+            throw runtime_error("פעולה צניעא אינה יכולה להחליף או להיות מוחלפת: "+name);
+        bool same=own.returns==base.returns && own.args.size()==base.args.size();
+        for(size_t i=1;same && i<own.args.size();++i) same=own.args[i].type==base.args[i].type;
+        if(!same) throw runtime_error("החתימה של "+name+" שונה מזו של "+replaced);
+    }
     void checkClasses() {
         for(auto& item:declared) {
             const Type& type=item.first;
             const string& parent=item.second.parent;
             line=item.second.line;
-            if(parent.empty()) continue;
             set<Type> seen;
             if(reaches(type,type,seen)) throw runtime_error(type+" עלול להכיל את עצמו");
+            for(auto& f:functions) {
+                size_t dot=f.first.find('.');
+                if(!f.second.abstract || !item.second.interfaces.count(f.first.substr(0,dot))) continue;
+                string member=f.first.substr(dot+1), own;
+                for(Type t=type;own.empty() && !t.empty();t=parentOf(t))
+                    if(functions.count(t+"."+member)) own=t+"."+member;
+                if(own.empty()) throw runtime_error("חסר ב"+type+" מהלך שנדרש בתנאי: "+f.first);
+                checkReplacement(own,f.first);
+            }
+            if(parent.empty()) continue;
             if(classes.at(type).size()>classes.at(parent).size() && !customConstructors.count(type) &&
                !constructorOwner(parent).empty())
                 throw runtime_error("ל"+parent+" יש בנה, ולכן גם "+type+" צריך בנה");
         }
-        // A replacement must accept the same call and return the same type.
         for(auto& item:functions) {
             size_t dot=item.first.find('.');
             if(dot==string::npos) continue;
             string member=item.first.substr(dot+1);
             if(member=="בנה") continue;
             for(Type t=parentOf(item.first.substr(0,dot));!t.empty();t=parentOf(t)) {
-                auto found=functions.find(t+"."+member);
-                if(found==functions.end()) continue;
-                auto &own=item.second, &base=found->second;
-                bool same=own.returns==base.returns && own.args.size()==base.args.size();
-                for(size_t i=1;same && i<own.args.size();++i) same=own.args[i].type==base.args[i].type;
-                line=own.line;
-                if(own.hidden || base.hidden)
-                    throw runtime_error("פעולה צניעא אינה יכולה להחליף או להיות מוחלפת: "+item.first);
-                if(!same) throw runtime_error("החתימה של "+item.first+" שונה מזו של "+found->first);
+                line=item.second.line;
+                if(functions.count(t+"."+member)) checkReplacement(item.first,t+"."+member);
             }
         }
     }
@@ -1109,7 +1135,7 @@ struct Compiler {
         string name=next();
         unsigned char c=name[0];
         if (!(isalpha(c)||c=='_'||c>=128) || name=="יהא" || name=="הדרן" ||
-            name=="תא" || name=="כל" || name=="אי" || name=="מהלך" || name=="אמר" || name=="הדר" || name=="ואי" || name=="פוק" || name=="זיל" || name=="אין" || name=="לאו" || name=="בעי" || name=="צרף" || name=="מינא" || name=="סדרא" || name=="תולדת" || name=="אב" || name=="צניעא")
+            name=="תא" || name=="כל" || name=="אי" || name=="מהלך" || name=="אמר" || name=="הדר" || name=="ואי" || name=="פוק" || name=="זיל" || name=="אין" || name=="לאו" || name=="בעי" || name=="צרף" || name=="מינא" || name=="סדרא" || name=="תולדת" || name=="אב" || name=="צניעא" || name=="תנאי" || name=="מקיים")
             throw runtime_error("שם לא חוקי");
         return name;
     }
@@ -1282,6 +1308,7 @@ struct Compiler {
                 if (n!=t.size()) throw runtime_error("מספר לא חוקי");
                 target.number(value);
             } else if (take("(")) {
+                if(interfaces.count(t)) throw runtime_error("אין ליצור עצם מתנאי: "+t);
                 if(classes.count(t)) { construct(t); type=t; }
                 else { callFunction(t); type=functions.at(t).returns; call=true; }
                 owned=managed(type);
@@ -1334,7 +1361,7 @@ struct Compiler {
                 owned=managed(type);
                 call=anyCall=true;
             } else if(take("(")) {
-                if(!classes.count(type)) throw runtime_error("אין פעולות לסוג "+type);
+                if(!classes.count(type) && !interfaces.count(type)) throw runtime_error("אין פעולות לסוג "+type);
                 // The call may replace the field that holds a borrowed receiver.
                 if(!owned && !variable) { retain(); owned=true; }
                 string name=findMethod(type,member);
@@ -1528,7 +1555,7 @@ struct Compiler {
             expect("=");
             if (declare) {
                 if (!blocks.empty()) throw runtime_error("יש להכריז על משתנים מחוץ לבלוק");
-                if ((classes.count(name) && !shapes.count(name)) || slots.count(name) || imported.count(name)) throw runtime_error("משתנה כבר קיים");
+                if ((classes.count(name) && !shapes.count(name)) || interfaces.count(name) || slots.count(name) || imported.count(name)) throw runtime_error("משתנה כבר קיים");
                 Type type=expr();
                 types[name]=type;
                 if(constant) fixed.insert(name);
@@ -1562,6 +1589,7 @@ struct Compiler {
         bool braces=false;
         string s;
         int nesting=0; string owner;
+        string contract; // the one being read
         while (getline(src,s)) {
             ++line;
             if (line==1 && s.compare(0,3,"\xef\xbb\xbf")==0) s.erase(0,3);
@@ -1620,31 +1648,57 @@ struct Compiler {
                     } else tokens={"הדרן"};
                 } else if(peek()=="ואי") throw runtime_error("חסר } לפני ואי לאו");
                 else if(peek()=="{") throw runtime_error("פתיחת בלוק לא צפויה");
-                if(peek()=="מהלך" || peek()=="אמר" || peek()=="בנה" || peek()=="מינא" ||
+                // A method of an interface has no body.
+                bool body=contract.empty() && (peek()=="מהלך" || peek()=="אמר");
+                if(body || peek()=="בנה" || peek()=="מינא" || peek()=="תנאי" ||
                    peek()=="כל" || peek()=="אי" || peek()=="ואי") {
                     if(k+1==rows.size() || rows[k+1].second.front()!="{")
                         throw runtime_error("חסר {");
                     ++k;
                 }
             }
+            if(take("תנאי")) {
+                if(nesting || !owner.empty() || !current.empty() || !contract.empty()) throw runtime_error("תנאי בתוך בלוק");
+                contract=identifier();
+                if(contract==integer || contract==textual || imported.count(contract)) throw runtime_error("שם לא חוקי");
+                if(shapes.erase(contract)) classes.erase(contract);
+                if(classes.count(contract) || interfaces.count(contract) || functions.count(contract)) throw runtime_error("שם כפול");
+                if(!peek().empty()) throw runtime_error("חתימה לא חוקית");
+                interfaces.insert(contract);
+                continue;
+            }
+            if(!contract.empty() && peek()!="מהלך" && peek()!="אמר") {
+                if(take("הדרן") && peek().empty()) { contract.clear(); continue; }
+                throw runtime_error("בתנאי יש רק חתימות של מהלכים");
+            }
             if(take("מינא")) {
                 if(nesting || !owner.empty() || !current.empty()) throw runtime_error("מינא בתוך בלוק");
                 owner=identifier();
                 if(owner==integer || owner==textual || imported.count(owner)) throw runtime_error("שם לא חוקי");
                 if(shapes.erase(owner)) classes.erase(owner);
-                if(classes.count(owner) || functions.count(owner)) throw runtime_error("שם כפול");
+                if(classes.count(owner) || interfaces.count(owner) || functions.count(owner)) throw runtime_error("שם כפול");
                 auto& fields=classes[owner];
-                declared[owner]={"",int(declared.size())+1,line};
+                int id=declared.size()+1;
+                declared[owner]={"",id,line,{}};
                 // The parent follows the fields, but its fields come first.
-                for(size_t i=pos;i<tokens.size();++i) if(tokens[i]==")" && i+1<tokens.size()) {
-                    if(tokens[i+1]!="תולדת" || i+3!=tokens.size()) throw runtime_error("חתימה לא חוקית");
-                    string parent=tokens[i+2];
+                size_t start=pos, end=pos;
+                while(end<tokens.size() && tokens[end]!=")") ++end;
+                pos=end+1;
+                if(take("תולדת")) {
+                    string parent=next();
                     if(parent==owner || !declared.count(parent))
                         throw runtime_error("תולדת צריכה מינא שהוגדר קודם: "+parent);
                     declared[owner].parent=parent;
                     fields=classes.at(parent);
-                    tokens.resize(i+1);
                 }
+                if(take("מקיים")) do {
+                    string name=next();
+                    if(!interfaces.count(name)) throw runtime_error("מקיים צריך תנאי שהוגדר קודם: "+name);
+                    declared[owner].interfaces.insert(name);
+                } while(take(","));
+                if(!peek().empty()) throw runtime_error("חתימה לא חוקית");
+                if(end<tokens.size()) tokens.resize(end+1);
+                pos=start;
                 expect("(");
                 if(!take(")")) {
                     do {
@@ -1682,16 +1736,18 @@ struct Compiler {
                     if(pos+1<tokens.size() && tokens[pos+1]!="(") returns=typeName();
                     current=identifier();
                     if(!owner.empty()) { current=owner+"."+current; owners[current]=owner; }
+                    if(!contract.empty()) current=contract+"."+current;
                 }
                 if(!owner.empty()) {
                     owners[current]=owner;
                 } else {
                     if(shapes.erase(current)) classes.erase(current);
-                    if(classes.count(current) || imported.count(current)) throw runtime_error("שם כפול");
+                    if(classes.count(current) || interfaces.count(current) || imported.count(current)) throw runtime_error("שם כפול");
                 }
                 if (functions.count(current)) throw runtime_error("פעולה כבר קיימת");
-                Function f{"Lfn"+to_string(functions.size()),{},returns,line,hidden};
+                Function f{"Lfn"+to_string(functions.size()),{},returns,line,hidden,!contract.empty()};
                 if(!owner.empty()) f.args.push_back({"דידי",owner});
+                if(f.abstract) f.args.push_back({"דידי",contract});
                 expect("(");
                 if (!take(")")) {
                     do {
@@ -1706,6 +1762,7 @@ struct Compiler {
                 }
                 if (!peek().empty() || f.args.size()>maxArguments) throw runtime_error("חתימה לא חוקית");
                 functions[current]=f;
+                if(f.abstract) current.clear();
                 continue;
             }
             if (peek()=="אי" || peek()=="כל") ++nesting;
@@ -1717,7 +1774,7 @@ struct Compiler {
             if(current.empty() && !nesting && startsConstant()) recordConstant();
             bodies[current].push_back({line,tokens});
         }
-        if (!owner.empty() || !current.empty() || nesting) throw runtime_error(braces?"חסר }":"חסר הדרן");
+        if (!owner.empty() || !contract.empty() || !current.empty() || nesting) throw runtime_error(braces?"חסר }":"חסר הדרן");
         // Signatures may name classes declared later, so check them here.
         for(auto& item:functions) {
             line=item.second.line;
@@ -1751,7 +1808,7 @@ struct Compiler {
             output<<target.function(f.label,slots.size());
         };
         emit("",{target.symbol("main"),{},integer,0});
-        for (auto& item:functions) emit(item.first,item.second);
+        for (auto& item:functions) if(!item.second.abstract) emit(item.first,item.second);
         output<<emitDispatchers();
         // The header comes last, once it is known what the program calls.
         string program=target.header()+output.str();

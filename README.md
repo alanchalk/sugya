@@ -707,6 +707,48 @@ The generated constructor still takes a value for every field, including private
 ones. A subclass cannot replace a private method or reuse the name of a private
 field. `צניעא` is a reserved word.
 
+### Interfaces
+
+`תנאי` ("condition") lists methods without bodies. A class that has them all can
+declare with `מקיים` ("fulfills") that it implements the interface:
+
+```text
+תנאי משמיע {
+    מהלך מילתא קול()
+}
+
+מינא פעמון() מקיים משמיע {
+    מהלך מילתא קול() {
+        הדר "דינג"
+    }
+}
+
+מהלך השמע(משמיע מ) {
+    תא שמע(מ.קול())
+}
+
+השמע(פעמון())
+```
+
+An interface is a type, for parameters, return values, fields and arrays such as
+`סדרא משמיע()`. It accepts an object of any class that implements it, or of a
+subclass, and the class of the object decides which method is called. Only the
+methods of the interface can be used through it. It cannot create objects.
+
+The methods must have the same parameter types and return type, and may be
+inherited. They cannot be private. A class can implement several interfaces,
+separated by commas, written after its parent if it has one:
+
+```text
+מינא כלב(מנינא גיל) תולדת חיה מקיים משמיע ותו נמדד {
+```
+
+Declare an interface before the classes that implement it. A literal such as
+`[פעמון()]` is an array of the class, so begin with `סדרא משמיע()` to mix classes
+that share only an interface. `תנאי` and `מקיים` are reserved words.
+
+See [examples/interfaces.sugya](examples/interfaces.sugya).
+
 ### Arrays
 
 `סדרא` is a built-in class for arrays that can grow. Every element has the same
@@ -749,6 +791,7 @@ The current implementation supports:
 - instance methods
 - inheritance and overridden methods
 - public and private fields and methods
+- interfaces
 - shared object references
 - automatic reference counting
 - object fields and object arguments/returns with typed signatures
@@ -756,7 +799,9 @@ The current implementation supports:
 
 The current implementation does not yet support:
 
-- interfaces
+- more than one parent class
+- classes whose objects could contain themselves
+- arrays inside arrays
 
 ## 9. Use the launcher
 
