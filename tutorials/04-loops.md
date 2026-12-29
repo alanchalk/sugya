@@ -204,7 +204,7 @@ Counting is so common that there is a shorter way. `מן` means "from" and `עד
 The loop creates `נ`, takes the step, and stops **before** 4. You cannot change `נ`
 yourself, and it does not exist after the loop.
 
-`בגו` ("within") goes through the characters of a text. After
+&lrm;`בגו` ("within") goes through the characters of a text. After
 [lesson 10](10-lists.md) you can use it with a list too:
 
 ```text

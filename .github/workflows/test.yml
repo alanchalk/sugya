@@ -70,6 +70,8 @@ jobs:
           $opt = @($env:OPT | Where-Object { $_ })
           $out = (& .\sugya.cmd run examples\hello.sugya @opt) -join "|"
           Check "run: $out" ($LASTEXITCODE -eq 0 -and $out -eq "שלום עולם!|120")
+          $out = (& .\sugya.cmd run examples\import.sugya @opt) -join "|"
+          Check "import: $out" ($LASTEXITCODE -eq 0 -and $out -eq "אביי, רבא, רב פפא.")
           $out = (& .\sugya.cmd asm examples\hello.sugya @opt) -join "|"
           Check "asm" ($LASTEXITCODE -eq 0 -and $out.StartsWith("OPTION CASEMAP:NONE") -and $out.TrimEnd("|").EndsWith("END"))
           # A Hebrew name with a space, built and then run on its own.

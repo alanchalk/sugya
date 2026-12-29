@@ -908,6 +908,28 @@ The current implementation does not yet support:
 - more than one parent class
 - classes whose objects could contain themselves
 
+### Programs of several files
+
+&lrm;`אייתי` with text imports another file. The path starts at the folder of the file
+that contains it:
+
+```text
+לשנא דארמית
+אייתי "library/words.sugya"
+
+תא שמע(רשימה(["אביי", "רבא"]))
+```
+
+All functions, classes, interfaces and constants of that file can then be used as if
+they were written here, so two files cannot declare the same name. An imported file
+may contain only such declarations, and may import other files. A file is read once,
+even if it is imported several times. Imports go at the top, before anything else.
+
+Each file chooses its own syntax, so `לשנא דארמית` belongs at the top of each. An
+error in an imported file names it: `קשיא בקובץ library/words.sugya בשורה 6 — ...`
+
+See [examples/import.sugya](examples/import.sugya).
+
 ## 9. Use the launcher
 
 ```sh
