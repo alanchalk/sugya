@@ -1,30 +1,63 @@
 # Learn Sugya
 
-Eleven short lessons, from a first program to the machine code behind it. Do
-them in order, since each one builds on the last. You should know how to open
-Terminal and edit a text file, and be able to read Hebrew letters. No
-programming experience is needed.
+Eighteen short lessons, from a first program to applications with windows. No
+programming experience is needed. You should know how to open Terminal and edit a text
+file, and be able to read Hebrew letters.
+
+## How to use the lessons
+
+Do them in order, since each one builds on the last. Every lesson starts with a small
+program and adds one idea at a time.
+
+1. **Type each program** and run it. Do not only read it.
+2. **Predict the output** before you run it. When you are wrong, you have found
+   something to learn.
+3. **Change something** and run it again.
+4. **Answer the questions** at the end before you open a solution.
+
+## The basics
 
 | Lesson | You learn |
 |---|---|
-| [1. Hello, world](01-hello.md) | Run a program, print, write comments |
-| [2. Numbers and variables](02-numbers.md) | Variables and arithmetic |
+| [1. Hello, world](01-hello.md) | Run a program, print, read an error |
+| [2. Numbers and variables](02-numbers.md) | Calculate, store, change, constants |
 | [3. Input and conditions](03-conditions.md) | Read input and make decisions |
-| [4. Loops](04-loops.md) | Repeat work, stop early |
+| [4. Loops](04-loops.md) | Repeat work, collect a result, stop early |
 | [5. Functions](05-functions.md) | Parameters, return values, recursion |
-| [6. Text](06-text.md) | Join text, typed parameters |
+| [6. Text](06-text.md) | Join text, types, look inside text |
+
+## Organizing data
+
+| Lesson | You learn |
+|---|---|
 | [7. Classes](07-classes.md) | Fields, methods and `דידי` |
 | [8. Sharing objects and memory](08-sharing.md) | References and automatic memory |
-| [9. Objects inside objects](09-nested.md) | Class types, chaining, declaration order |
-| [10. Project: a small shop](10-project.md) | Combine everything in one program |
-| [11. Under the hood](11-machine.md) | Assembly, optimization, building |
+| [9. Objects inside objects](09-nested.md) | Classes as types |
+| [10. Lists](10-lists.md) | Any number of values in one variable |
+| [11. Project: a small shop](11-project.md) | Plan a program and build it in steps |
 
-Every program is in [examples](examples), ready to run from the main Sugya
-folder:
+## Windows
+
+| Lesson | You learn |
+|---|---|
+| [12. Windows](12-windows.md) | Frames, text, buttons and fields |
+| [13. Layout and components](13-layout.md) | More components, rows, scrolling |
+| [14. Drawing and animation](14-drawing.md) | Shapes, movement, your own components |
+| [15. Events and moving shapes](15-events.md) | Keyboard, mouse, `כל כמה ש` |
+| [16. Project: a to-do list](16-todo.md) | Build a complete application |
+
+## Optional
+
+| Lesson | You learn |
+|---|---|
+| [17. Under the hood](17-machine.md) | Assembly, optimization, building |
+| [18. Mathematics](18-math.md) | Random numbers, π and √2 from the Gemara; any time after lesson 5 |
+
+## Finished programs
+
+The lessons teach, and the [examples](../examples) folder has finished programs to run
+and change. Those whose names begin with a number belong to the lesson with that number:
 
 ```sh
-./sugya run tutorials/examples/01-hello.sugya
+./sugya run examples/04-loops.sugya
 ```
-
-Lessons 1 to 9 end with an exercise. Try it before opening
-[solutions](solutions).
