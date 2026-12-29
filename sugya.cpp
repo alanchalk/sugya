@@ -523,8 +523,8 @@ struct Compiler {
     const Type arrayPrefix="סדרא ";
     // Built-in objects, whose names exist only in a file that imports them. There
     // is one of each, so the value itself is empty.
-    const Type window="כוותא";
-    bool importable(const string& name) { return name==window; }
+    const Type window="כוותא", events="אירועים";
+    bool importable(const string& name) { return name==window || name==events; }
     set<Type> imported;
     // Built-in classes that come with the window. A program may define its own
     // class or function with the same name instead.
@@ -730,6 +730,18 @@ struct Compiler {
         // An automatic component leaves its position and size to the layout.
         struct Form { Method method; bool automatic=false; };
         using Forms=map<string,vector<Form>>;
+        const Forms eventForms={
+            {"לחוץ",{{{"held",{textual},integer}}}},
+            {"נלחץ",{{{"key",{textual},integer}}}},
+            {"שוחרר",{{{"released",{textual},integer}}}},
+            {"הוקלד",{{{"typed",{},textual}}}},
+            {"ימה",{{{"mouse_left",{},integer}}}},
+            {"קדימה",{{{"mouse_up",{},integer}}}},
+            {"זז",{{{"mouse_moved",{},integer}}}},
+            {"עכבר",{{{"mouse_down",{},integer}}}},
+            {"קליק",{{{"mouse_clicked",{},integer}}}},
+            {"גלגל",{{{"mouse_wheel",{},integer}}}}
+        };
         const Forms windowForms={
             {"התחל",{{{"open",{textual,integer,integer},integer}}}},
             {"פעיל",{{{"active",{},integer}}}},
@@ -766,7 +778,7 @@ struct Compiler {
             {"מחוון",{{{"slider",{integer,integer,integer},integer}}}},
             {"בחירה",{{{"choice",{texts,integer},integer}}}}
         };
-        const Forms& methods=windowForms;
+        const Forms& methods=module==events?eventForms:windowForms;
         const string family="sugya_window_";
         if(!methods.count(name)) throw runtime_error("פעולה לא מוכרת "+module+"."+name);
         vector<Type> args;
@@ -1221,7 +1233,25 @@ struct Compiler {
             returned=b.before || (b.hasElse && b.thenReturns && returned);
         } else if (peek()=="כל" || peek()=="אי") {
             bool loop=next()=="כל";
-            if (loop) { expect("כמה"); expect("ד"); }
+            if (loop) {
+                expect("כמה");
+                // כל כמה ש runs once in each round of the loop around it, which is
+                // the window loop, for as long as the condition holds.
+                if (take("ש")) {
+                    loop=false;
+                    bool inside=!current.empty();
+                    for(auto& b:blocks) inside=inside||!b.start.empty();
+                    if(!inside) throw runtime_error("כל כמה ש צריך להיות בתוך לולאת הכוותא");
+                } else {
+                    expect("ד");
+                    // Events change only between frames, so this would never end.
+                    bool frame=false;
+                    for(auto& token:tokens) frame=frame||token=="פעיל";
+                    for(size_t i=pos;i+1<tokens.size();++i)
+                        if(!frame && tokens[i]==events && imported.count(events) && tokens[i+1]==".")
+                            throw runtime_error("עם אירועים יש לכתוב כל כמה ש, בתוך לולאת הכוותא");
+                }
+            }
             string id=to_string(++serial);
             blocks.push_back({loop?"Lloop"+id:"","Lend"+id,line,false,returned});
             if (loop) target.label("Lloop"+id);
