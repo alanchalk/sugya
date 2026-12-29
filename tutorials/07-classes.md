@@ -38,7 +38,7 @@ Nothing says that the first two belong together, and every function needs both. 
 20
 ```
 
-`מינא` ("a kind") describes what every account (`חשבון`) has. These parts are its
+&lrm;`מינא` ("a kind") describes what every account (`חשבון`) has. These parts are its
 **fields**, and every field needs a type: `מילתא` for text or `מנינא` for a number.
 
 The class is only a form. `חשבון("רבא", 100)` fills one in, and gives you an
@@ -142,7 +142,7 @@ go below zero. To make sure of that, write `צניעא` ("hidden") before the fi
 `צניעא מנינא יתרה`. Then only the methods of the class can use it.
 [Lesson 19](19-constructors.md) teaches this.
 
-`תאר` ("describe") returns text, so it has `מילתא` before its name, as in lesson 6.
+&lrm;`תאר` ("describe") returns text, so it has `מילתא` before its name, as in lesson 6.
 
 ## Common mistakes
 
@@ -192,8 +192,8 @@ Forgetting `דידי`. The message says that the variable is unknown:
 ## Remember
 
 - A class describes, and calling it creates an object.
-- `א.שדה` is a field, and `א.מהלך()` is a method.
-- `דידי` is the object that the method was called on.
+- &lrm;`א.שדה` is a field, and `א.מהלך()` is a method.
+- &lrm;`דידי` is the object that the method was called on.
 - Put a rule about an object into its class.
 
 A class can have up to 30 fields, and a method up to five parameters.
@@ -275,7 +275,7 @@ account, but only if there is enough. A class name can be the type of a paramete
 <details>
 <summary>Hint</summary>
 
-`דידי.משוך(סכום)` already checks and withdraws.
+&lrm;`דידי.משוך(סכום)` already checks and withdraws.
 
 </details>
 
@@ -316,7 +316,7 @@ account, but only if there is enough. A class name can be the type of a paramete
 50
 ```
 
-`העבר` does not repeat the rule. It uses the method that has it.
+&lrm;`העבר` does not repeat the rule. It uses the method that has it.
 
 </details>
 

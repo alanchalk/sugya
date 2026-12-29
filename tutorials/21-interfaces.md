@@ -16,7 +16,7 @@ that **each can tell its price**.
 
 ## Step 2: state the condition
 
-`תנאי` ("condition") describes this. It is called an **interface**:
+&lrm;`תנאי` ("condition") describes this. It is called an **interface**:
 
 ```text
 לשנא דארמית
@@ -51,11 +51,11 @@ that **each can tell its price**.
 
 There are three parts:
 
-- `תנאי נמכר` ("sold") lists the methods that are required. They have no body, since each
+- &lrm;`תנאי נמכר` ("sold") lists the methods that are required. They have no body, since each
   class does it in its own way.
-- `מקיים נמכר` ("fulfills") is the promise of a class that it has these methods. The
+- &lrm;`מקיים נמכר` ("fulfills") is the promise of a class that it has these methods. The
   compiler checks the promise.
-- `חייב(נמכר נ)` accepts any object whose class made the promise. As with inheritance,
+- &lrm;`חייב(נמכר נ)` accepts any object whose class made the promise. As with inheritance,
   the object decides which `מחיר` runs.
 
 ## Step 3: a mixed list
@@ -249,7 +249,7 @@ Beginning a mixed list with `[...]`. Such a list looks only for a shared parent,
 
 ## Remember
 
-- `תנאי` lists methods without bodies, and `מקיים` promises to have them.
+- &lrm;`תנאי` lists methods without bodies, and `מקיים` promises to have them.
 - An interface can be the type of a parameter, a field, a return value or a list.
 - Through an interface you can use only its methods.
 - Write the interface before the classes that fulfill it.
@@ -282,7 +282,7 @@ Beginning a mixed list with `[...]`. Such a list looks only for a shared parent,
 קשיא בשורה 12 — אין שדות לסוג נמכר
 ```
 
-`בדוק` accepts everything that is sold, and a book has no cups. Here the object happens
+&lrm;`בדוק` accepts everything that is sold, and a book has no cups. Here the object happens
 to be coffee, but the function promises to work with any `נמכר`.
 
 </details>

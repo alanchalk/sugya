@@ -45,9 +45,9 @@ Now run it:
 
 You have written a program. It has two parts:
 
-- **`לשנא דארמית`** ("the Aramaic language") must be the first line of every
+- &lrm;**`לשנא דארמית`** ("the Aramaic language") must be the first line of every
   program in this series, exactly as written.
-- **`תא שמע`** ("come and hear") prints whatever is in the parentheses, and then
+- &lrm;**`תא שמע`** ("come and hear") prints whatever is in the parentheses, and then
   ends the line.
 
 You will use `practice.sugya` in every lesson. For each new program, replace what
@@ -124,7 +124,7 @@ One `תא שמע` printed two lines, because of the `\n` in the middle.
 
 ## Step 5: comments
 
-`פירושא` ("explanation") starts a comment. Sugya ignores the rest of that line.
+&lrm;`פירושא` ("explanation") starts a comment. Sugya ignores the rest of that line.
 Comments are for people who read the program, including you next month:
 
 ```text
@@ -161,9 +161,9 @@ checks the **whole** program first, and runs it only if there are no errors.
 ## Remember
 
 - The first line is `לשנא דארמית`.
-- `תא שמע(...)` prints a value on a line of its own.
+- &lrm;`תא שמע(...)` prints a value on a line of its own.
 - Text is in quotes; numbers are not.
-- `קשיא` gives the line number. Look there first.
+- &lrm;`קשיא` gives the line number. Look there first.
 
 ## Questions
 

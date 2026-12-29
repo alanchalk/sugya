@@ -29,7 +29,7 @@ nothing prevents an account that begins below zero.
 
 ## Step 2: build it yourself
 
-`בנה` ("build") inside a class is a **constructor**. It runs whenever an object is
+&lrm;`בנה` ("build") inside a class is a **constructor**. It runs whenever an object is
 created, and sets the fields:
 
 ```text
@@ -96,7 +96,7 @@ The constructor refuses a negative balance, but one line can still spoil it:
 The field is now **private**: only the methods of `חשבון` can read or change it. If the
 balance is ever wrong, you need to search only one class for the mistake.
 
-`בעלים` has no `צניעא`, so it is **public**, and `א.בעלים` works everywhere.
+&lrm;`בעלים` has no `צניעא`, so it is **public**, and `א.בעלים` works everywhere.
 
 ## Step 4: private methods
 
@@ -140,7 +140,7 @@ A method can be private too. Use this for a step that only the class itself need
 
 Two things to notice:
 
-- `העבר` changes `יעד.יתרה`, which belongs to **another** account. This is allowed,
+- &lrm;`העבר` changes `יעד.יתרה`, which belongs to **another** account. This is allowed,
   because private means "for this class", not "for this object".
 - There is no `בנה` here, so the class takes one value for each field, even a private
   one.
@@ -198,8 +198,8 @@ there is no empty object, so `בנה` must create one:
 
 ## Remember
 
-- `בנה` runs when an object is created, and its parameters replace the list of fields.
-- `צניעא` keeps a field or a method for the methods of its own class.
+- &lrm;`בנה` runs when an object is created, and its parameters replace the list of fields.
+- &lrm;`צניעא` keeps a field or a method for the methods of its own class.
 - Start with private, and make public only what others need.
 
 ## Questions

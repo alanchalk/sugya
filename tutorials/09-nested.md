@@ -97,7 +97,7 @@ In the last line, the call gives a person, so a dot can follow it directly.
 
 ## Step 4: sharing, one level deeper
 
-`שכן` passed `א.בית` on. Did it copy the address, or share it? Use the rule from the
+&lrm;`שכן` passed `א.בית` on. Did it copy the address, or share it? Use the rule from the
 last lesson, and predict the output:
 
 ```text
@@ -125,7 +125,7 @@ last lesson, and predict the output:
 מחוזא
 ```
 
-`כתובת` was called once before the first change, so there was one address with two
+&lrm;`כתובת` was called once before the first change, so there was one address with two
 owners:
 
 ```text
@@ -134,8 +134,8 @@ owners:
 ב ─▶ רבא  ──┘
 ```
 
-- `א.בית.עיר ליהוי ...` changes the address **itself**, so both people move.
-- `ב.בית ליהוי כתובת(...)` gives only `ב` a new address, so `א` stays.
+- &lrm;`א.בית.עיר ליהוי ...` changes the address **itself**, so both people move.
+- &lrm;`ב.בית ליהוי כתובת(...)` gives only `ב` a new address, so `א` stays.
 
 Neither is wrong. For a family that moves together you want the first, and for one
 person who moves out you want the second.
@@ -178,7 +178,7 @@ of them can you print?
 <details>
 <summary>Solution</summary>
 
-`אדם`, `כתובת`, `מנינא`, `מנינא`. You can print the last two. The first two are
+&lrm;`אדם`, `כתובת`, `מנינא`, `מנינא`. You can print the last two. The first two are
 objects, and objects cannot be printed.
 
 </details>

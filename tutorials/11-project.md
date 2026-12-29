@@ -126,7 +126,7 @@ You should see:
 The stock of the wine fell to 7 in the list too. `מכור` received a reference to the
 product, not a copy, as you learned in lesson 8.
 
-`מכור` prints nothing. It returns whether it succeeded, and leaves it to the main
+&lrm;`מכור` prints nothing. It returns whether it succeeded, and leaves it to the main
 program to tell the customer.
 
 ## Step 4: the main loop
@@ -159,7 +159,7 @@ that creates `ק`, and add:
 תא שמע("בקופה: " צרף ק.סכום)
 ```
 
-`בחירה` is the customer's choice. Each round does one thing after another:
+&lrm;`בחירה` is the customer's choice. Each round does one thing after another:
 
 1. Show the menu, and read a choice.
 2. If it is 0, leave with `פוק`.

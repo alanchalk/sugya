@@ -70,7 +70,7 @@ first line, and everything still works.
 
 ## Step 3: a list that grows
 
-`הוסף` ("add") puts a value at the end, and `שלוף` ("pull out") removes the last one
+&lrm;`הוסף` ("add") puts a value at the end, and `שלוף` ("pull out") removes the last one
 and returns it:
 
 ```text
@@ -178,7 +178,7 @@ The items can be objects. Here `כתה` is a school class of students (`תלמי
 הלל
 ```
 
-`כתה[נ]` is a student, so `כתה[נ].שם` is a name.
+&lrm;`כתה[נ]` is a student, so `כתה[נ].שם` is a name.
 
 With classes and lists together you can describe almost anything: a shop with its
 products, or a book with its chapters. The next lesson does exactly that.
@@ -230,7 +230,7 @@ comma between them.
 
 - `[...]` creates a list with items, and `סדרא מנינא()` an empty one.
 - Positions go from 0 to `מנין()` minus 1, so loop while `נ זוטר ס.מנין()`.
-- `הוסף` adds at the end, and `שלוף` removes from the end.
+- &lrm;`הוסף` adds at the end, and `שלוף` removes from the end.
 - All items have the same type, and a list cannot contain another list.
 
 ## Questions
@@ -286,7 +286,7 @@ if it is not there.
 -1
 ```
 
-`הדר` leaves the loop as well as the function. Only after the whole list was checked
+&lrm;`הדר` leaves the loop as well as the function. Only after the whole list was checked
 do you know that the number is missing. A common mistake is to return -1 in an
 `ואי לאו` inside the loop, which gives up after the first item.
 

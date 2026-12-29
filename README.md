@@ -165,7 +165,7 @@ Declare a variable with `יהא` and assign it with `ליהוי`:
 גיל ליהוי גיל אוסיף 1
 ```
 
-`גיל אוסיף 1` and `גיל בציר 1` on their own are short for this kind of change.
+&lrm;`גיל אוסיף 1` and `גיל בציר 1` on their own are short for this kind of change.
 
 Variables keep their inferred type. A variable cannot later change between
 integer and text.
@@ -289,7 +289,7 @@ Read a signed integer with `בעי()`:
 
 ### Mathematics
 
-`אייתי חושבנא`, at the top of the file, imports mathematical functions:
+&lrm;`אייתי חושבנא`, at the top of the file, imports mathematical functions:
 
 ```text
 לשנא דארמית
@@ -334,7 +334,7 @@ See [examples/math.sugya](examples/math.sugya) and [tutorial 18](tutorials/18-ma
 
 ### Windows and components
 
-`כוותא` is a built-in object that opens a window. Import it at the top of the
+&lrm;`כוותא` is a built-in object that opens a window. Import it at the top of the
 file, before any other statement, with `אייתי כוותא`. The loop body describes the
 whole window, from top to bottom, and runs again after every key press or mouse
 event:
@@ -421,9 +421,9 @@ starts white, with black as the color:
 | `כוותא.כתוב(מילתא, ימה, קדימה, גודל)` | one line of text |
 | `כוותא.רוחב(מילתא, גודל)` | width of text, for aligning it |
 
-`כפתור`, `שדה` and `תמונה` also accept a position and size as four more values.
+&lrm;`כפתור`, `שדה` and `תמונה` also accept a position and size as four more values.
 
-`כוותא.נלחץ(ימה, קדימה, רוחב, גובה)` tells whether an area was just clicked.
+&lrm;`כוותא.נלחץ(ימה, קדימה, רוחב, גובה)` tells whether an area was just clicked.
 
 ### Shapes
 
@@ -449,7 +449,7 @@ with one of these names replaces the shape.
 
 ### Events
 
-`אייתי אירועים` imports the keyboard and mouse. `כל כמה ש` runs its block once in
+&lrm;`אייתי אירועים` imports the keyboard and mouse. `כל כמה ש` runs its block once in
 each frame, as long as its condition holds:
 
 ```text
@@ -510,8 +510,8 @@ The opening brace may be on the header or the next line.
 
 Inside a loop:
 
-- `זיל` starts the next iteration
-- `פוק` exits the loop
+- &lrm;`זיל` starts the next iteration
+- &lrm;`פוק` exits the loop
 
 See [examples/loops.sugya](examples/loops.sugya).
 
@@ -547,10 +547,10 @@ For typed parameters and returns, write the type before the name:
 
 Supported types are:
 
-- `מנינא` — integer
-- `מילתא` — text
+- &lrm;`מנינא` — integer
+- &lrm;`מילתא` — text
 - a class name — object reference
-- `סדרא` followed by one of these — array reference
+- &lrm;`סדרא` followed by one of these — array reference
 
 An untyped parameter or function is integer.
 
@@ -603,7 +603,7 @@ Until `בנה` sets them, number fields are zero, and text and array fields are
 empty. It must set every field that holds an object, or the program stops with an
 error.
 
-`דידי` refers to the current instance.
+&lrm;`דידי` refers to the current instance.
 
 Object assignment creates a shared reference:
 
@@ -612,7 +612,7 @@ Object assignment creates a shared reference:
 יהא ב ליהוי א
 ```
 
-`א` and `ב` refer to the same object. Changing one changes the other.
+&lrm;`א` and `ב` refer to the same object. Changing one changes the other.
 
 The runtime automatically reference-counts strings, objects and arrays. A shared
 object is freed only after the last reference is released.
@@ -622,7 +622,7 @@ See [examples/people.sugya](examples/people.sugya) and
 
 ### Inheritance
 
-`תולדת` after the fields names a parent class, declared earlier:
+&lrm;`תולדת` after the fields names a parent class, declared earlier:
 
 ```text
 מינא חיה(מילתא שם) {
@@ -669,17 +669,17 @@ with `בנה` needs its own, which normally starts by calling the parent's:
 }
 ```
 
-`אב.בנה` works even if the parent has only the generated constructor. A class
+&lrm;`אב.בנה` works even if the parent has only the generated constructor. A class
 cannot be extended so that an object could contain itself, and the shapes of
 `כוותא` cannot be extended.
 
-`תולדת` and `אב` are reserved words.
+&lrm;`תולדת` and `אב` are reserved words.
 
 See [examples/inheritance.sugya](examples/inheritance.sugya).
 
 ### Private members
 
-`צניעא` before a field or a method makes it private:
+&lrm;`צניעא` before a field or a method makes it private:
 
 ```text
 מינא חשבון(מילתא בעלים, צניעא מנינא יתרה) {
@@ -709,7 +709,7 @@ field. `צניעא` is a reserved word.
 
 ### Interfaces
 
-`תנאי` ("condition") lists methods without bodies. A class that has them all can
+&lrm;`תנאי` ("condition") lists methods without bodies. A class that has them all can
 declare with `מקיים` ("fulfills") that it implements the interface:
 
 ```text
@@ -753,7 +753,7 @@ members, inheritance and interfaces step by step.
 
 ### Arrays
 
-`סדרא` is a built-in class for arrays that can grow. Every element has the same
+&lrm;`סדרא` is a built-in class for arrays that can grow. Every element has the same
 type: integer, text or a class.
 
 ```text
@@ -767,12 +767,12 @@ type: integer, text or a class.
 ```
 
 - `[...]` creates an array from its elements. It cannot be empty.
-- `סדרא מנינא()` creates an empty array. A length in the parentheses creates
+- &lrm;`סדרא מנינא()` creates an empty array. A length in the parentheses creates
   zeros, or empty text for `סדרא מילתא`. Arrays of objects always start empty.
-- `א[נ]` reads or assigns an element. The first is number 0.
-- `א.מנין()` returns the length.
-- `א.הוסף(ערך)` adds an element at the end and returns the new length.
-- `א.שלוף()` removes the last element and returns it.
+- &lrm;`א[נ]` reads or assigns an element. The first is number 0.
+- &lrm;`א.מנין()` returns the length.
+- &lrm;`א.הוסף(ערך)` adds an element at the end and returns the new length.
+- &lrm;`א.שלוף()` removes the last element and returns it.
 
 An array is a shared reference, like an object. An index outside the array, a
 negative length, or `שלוף` on an empty array stops the program with an error.

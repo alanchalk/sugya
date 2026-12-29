@@ -42,7 +42,7 @@ progress bar, drawing it in every frame is easier.
 
 ## Step 2: move a shape
 
-`ימה` and `קדימה` are fields of the shape. Change them, and it moves:
+&lrm;`ימה` and `קדימה` are fields of the shape. Change them, and it moves:
 
 ```text
 לשנא דארמית
@@ -60,12 +60,12 @@ progress bar, drawing it in every frame is easier.
 }
 ```
 
-`ימה` counts to the left, so to go right you subtract. To send a shape back to the
+&lrm;`ימה` counts to the left, so to go right you subtract. To send a shape back to the
 middle, set both fields to 0.
 
 ## Step 3: a key was pressed
 
-`אייתי אירועים` ("bring events") imports the keyboard and the mouse.
+&lrm;`אייתי אירועים` ("bring events") imports the keyboard and the mouse.
 `אירועים.נלחץ(key)` is true once, when a key goes down. You already know a question of
 this kind: it is like `כפתור`.
 
@@ -119,8 +119,8 @@ down. For that there are two new parts:
 }
 ```
 
-- `אירועים.לחוץ(key)` is true the whole time that the key is held.
-- `כל כמה ש` also means "as long as", but its block runs **once in every frame**, not
+- &lrm;`אירועים.לחוץ(key)` is true the whole time that the key is held.
+- &lrm;`כל כמה ש` also means "as long as", but its block runs **once in every frame**, not
   over and over within one frame.
 
 Why can `כל כמה ד` not be used here? It would repeat its block without leaving it. The
@@ -194,9 +194,9 @@ The mouse counts from the middle too, so its position can be given to a shape as
 
 ## Remember
 
-- `עיגול(...)` creates a shape that stays, and `כוותא.עיגול(...)` draws for one frame.
+- &lrm;`עיגול(...)` creates a shape that stays, and `כוותא.עיגול(...)` draws for one frame.
 - Shapes, drawing and the mouse all count from the middle of the window.
-- `נלחץ` is one moment: use it for actions. `לחוץ` lasts: use it for movement.
+- &lrm;`נלחץ` is one moment: use it for actions. `לחוץ` lasts: use it for movement.
 - In the window loop, use `כל כמה ש` for as long as something is held.
 
 There is also `אירועים.שוחרר(key)`, when a key comes up, and `אירועים.הוקלד()`, the
@@ -254,7 +254,7 @@ Set the normal size in every frame, and then change it only if the button is hel
 }
 ```
 
-`255 בציר צבע` turns 0 into 255 and 255 into 0. The dot takes
+&lrm;`255 בציר צבע` turns 0 into 255 and 255 into 0. The dot takes
 its place directly from the mouse.
 
 </details>

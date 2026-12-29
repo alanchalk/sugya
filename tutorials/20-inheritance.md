@@ -8,10 +8,6 @@ You need: constructors from [lesson 19](19-constructors.md) and lists from
 
 ## Step 1: אב ותולדה
 
-The Mishnah in Bava Kamma begins with fathers (`אבות`), and the Gemara asks about their
-offspring (`תולדות`). A `תולדה` has what its `אב` has, and something of its own. Classes
-work in the same way:
-
 ```text
 לשנא דארמית
 מינא חיה(מילתא שם) {
@@ -37,7 +33,7 @@ work in the same way:
 4
 ```
 
-`תולדת חיה` makes a dog (`כלב`) a kind of animal (`חיה`). This is called **inheritance**.
+&lrm;`תולדת חיה` makes a dog (`כלב`) a kind of animal (`חיה`). This is called **inheritance**.
 `חיה` is the **parent**, and `כלב` is a **subclass**. The dog has the field `שם` and the
 method `הצג`, although its own class mentions neither.
 
@@ -122,7 +118,7 @@ A dog is an animal, so it can go wherever an animal is needed:
 דג: ...
 ```
 
-`השמע` has no question such as "is this a dog?". If you add a cow tomorrow, neither
+&lrm;`השמע` has no question such as "is this a dog?". If you add a cow tomorrow, neither
 `השמע` nor the loop changes. This is the main reason to use inheritance.
 
 The opposite does not work: not every animal is a dog, so an animal cannot go where a
@@ -255,9 +251,9 @@ Putting an animal into a list of dogs. The first element decides the type of the
 
 ## Remember
 
-- `מינא כלב(...) תולדת חיה` has all the fields and methods of `חיה`.
+- &lrm;`מינא כלב(...) תולדת חיה` has all the fields and methods of `חיה`.
 - The object decides which version of a method runs.
-- `אב.` calls the version of the parent.
+- &lrm;`אב.` calls the version of the parent.
 - A subclass can be used wherever its parent is required, but not the opposite.
 
 A class has one parent, which must be written before it.
@@ -295,7 +291,7 @@ A class has one parent, which must be written before it.
 22
 ```
 
-`ג_` has no `ערך` of its own, so it uses the nearest one, in `ב_`. That returns 1 + 10.
+&lrm;`ג_` has no `ערך` of its own, so it uses the nearest one, in `ב_`. That returns 1 + 10.
 `כפול` comes from `א_`, but calls the `ערך` of the object.
 
 </details>

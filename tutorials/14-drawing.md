@@ -56,7 +56,7 @@ For example, put the circle in the bottom right corner.
 
 ## Step 2: color
 
-`כוותא.צבע(red, green, blue)` picks a color for everything that you draw **after** it.
+&lrm;`כוותא.צבע(red, green, blue)` picks a color for everything that you draw **after** it.
 Each number goes from 0 (none) to 255 (full). So `(255, 0, 0)` is red, `(0, 0, 0)` is
 black, and `(255, 255, 255)` is white:
 
@@ -211,7 +211,7 @@ are `ש[2] בציר מלא`. Moving it to the left by half of that brings it to 
 
 - Positions count from the middle of the window: `ימה` to the left, and `קדימה` up.
 - The position of a shape is its center.
-- `צבע` applies to everything after it, and later shapes cover earlier ones.
+- &lrm;`צבע` applies to everything after it, and later shapes cover earlier ones.
 - Movement is a variable that changes a little in each frame, after `הנפש`.
 - Your own component is a function with `שטח`, shapes, and a result.
 

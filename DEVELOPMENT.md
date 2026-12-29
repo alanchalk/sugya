@@ -125,15 +125,15 @@ before any other statement. `כוותא` is then a type whose value is an empty
 object, since the state of the one window is in `window.c`. A call directly on
 `כוותא` does not create that object.
 
-`אירועים` works in the same way. Importing `כוותא` also adds the shape classes in
+&lrm;`אירועים` works in the same way. Importing `כוותא` also adds the shape classes in
 `importShapes()`. Their objects have ordinary fields, in the order that
 `window.c` expects, and `window.c` keeps a reference to each until it is removed.
 
-`חושבנא` is also imported this way, but its `sugya_math_` functions are in
+&lrm;`חושבנא` is also imported this way, but its `sugya_math_` functions are in
 `runtime.c`, so using it does not link the window files. Add a function there and
 to `mathForms` in `importedMethod()`; its `EXTERN` line for Windows is automatic.
 
-`כל כמה ש` compiles like `אי`, since the loop around it provides the frames.
+&lrm;`כל כמה ש` compiles like `אי`, since the loop around it provides the frames.
 
 Add a component to `window.c`, and its name and arguments to `importedMethod()` in
 the compiler. A name may have several forms with different arguments. A form
@@ -475,7 +475,7 @@ new and old values are the same object.
 
 - The callee owns its managed arguments and releases them in `cleanup()`.
 - The caller owns a managed result.
-- `דידי` is borrowed. `cleanup()` skips it.
+- &lrm;`דידי` is borrowed. `cleanup()` skips it.
 - A receiver held in a variable is borrowed directly. Any other receiver is
   retained for the call, because the call may replace the field holding it.
 
