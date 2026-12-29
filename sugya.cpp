@@ -1103,6 +1103,12 @@ struct Compiler {
                 if(!peek().empty()) throw runtime_error("מילה מיותרת "+peek());
                 return;
             }
+            // א אוסיף 1 is short for א ליהוי א אוסיף 1.
+            if(!declare && (peek()=="+" || peek()=="-")) {
+                vector<string> repeated(tokens.begin()+start,tokens.begin()+pos);
+                repeated.insert(repeated.begin(),"=");
+                tokens.insert(tokens.begin()+pos,repeated.begin(),repeated.end());
+            }
             expect("=");
             if (declare) {
                 if (!blocks.empty()) throw runtime_error("יש להכריז על משתנים מחוץ לבלוק");

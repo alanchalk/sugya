@@ -165,6 +165,8 @@ Declare a variable with `יהא` and assign it with `ליהוי`:
 גיל ליהוי גיל אוסיף 1
 ```
 
+`גיל אוסיף 1` and `גיל בציר 1` on their own are short for this kind of change.
+
 Variables keep their inferred type. A variable cannot later change between
 integer and text.
 
